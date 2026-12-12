@@ -49,20 +49,13 @@ var Diagnostic_Location = (function(){
     function combineLocationStatuses(statuses){
         var coarseStatus = statuses[Diagnostic.permission.ACCESS_COARSE_LOCATION],
             fineStatus = statuses[Diagnostic.permission.ACCESS_FINE_LOCATION],
-            backgroundStatus = typeof statuses[Diagnostic.permission.ACCESS_BACKGROUND_LOCATION] !== "undefined" ? statuses[Diagnostic.permission.ACCESS_BACKGROUND_LOCATION] : true
-            status;
+            backgroundStatus = typeof statuses[Diagnostic.permission.ACCESS_BACKGROUND_LOCATION] !== "undefined" ? statuses[Diagnostic.permission.ACCESS_BACKGROUND_LOCATION] : true;
 
-        var GRANTED = backgroundStatus === Diagnostic.permissionStatus.GRANTED ? Diagnostic.permissionStatus.GRANTED : Diagnostic.permissionStatus.GRANTED_WHEN_IN_USE;
-
-        if(coarseStatus === Diagnostic.permissionStatus.GRANTED || fineStatus === Diagnostic.permissionStatus.GRANTED){
-            status = GRANTED;
-        }else if(coarseStatus === Diagnostic.permissionStatus.DENIED_ONCE || fineStatus === Diagnostic.permissionStatus.DENIED_ONCE){
-            status = Diagnostic.permissionStatus.DENIED_ONCE;
-        }else if(coarseStatus === Diagnostic.permissionStatus.DENIED_ALWAYS || fineStatus === Diagnostic.permissionStatus.DENIED_ALWAYS){
-            status = Diagnostic.permissionStatus.DENIED_ALWAYS;
-        }else if(coarseStatus === Diagnostic.permissionStatus.NOT_REQUESTED || fineStatus === Diagnostic.permissionStatus.NOT_REQUESTED){
-            status = Diagnostic.permissionStatus.NOT_REQUESTED;
+        var status = cordova.plugins.diagnostic._combinePermissionStatuses([coarseStatus, fineStatus]);
+        if(status === Diagnostic.permissionStatus.GRANTED && backgroundStatus !== Diagnostic.permissionStatus.GRANTED){
+            status = Diagnostic.permissionStatus.GRANTED_WHEN_IN_USE;
         }
+
         return status;
     }
 
@@ -229,11 +222,17 @@ var Diagnostic_Location = (function(){
      */
     Diagnostic_Location.requestLocationAuthorization = function(successCallback, errorCallback, mode, accuracy){
         function onSuccess(statuses){
+            Diagnostic._endPermissionRequest();
             successCallback(combineLocationStatuses(statuses));
         }
+        function onError(error){
+            Diagnostic._endPermissionRequest();
+            if(typeof errorCallback === "function") errorCallback(error);
+        }
+        if(!Diagnostic._beginPermissionRequest(errorCallback)) return;
         return cordova.exec(
             onSuccess,
-            errorCallback,
+            onError,
             'Diagnostic_Location',
             'requestLocationAuthorization',
             [mode === Diagnostic_Location.locationAuthorizationMode.ALWAYS, accuracy !== Diagnostic_Location.locationAccuracyAuthorization.REDUCED]
@@ -324,6 +323,22 @@ var Diagnostic_Location = (function(){
             Diagnostic.permission.ACCESS_COARSE_LOCATION,
             Diagnostic.permission.ACCESS_FINE_LOCATION
         ]);
+    };
+
+    /**
+     * Checks if compass is available on the device for use by the app.
+     *
+     * @param {Function} successCallback - The callback which will be called when operation is successful.
+     * This callback function is passed a single boolean parameter which is TRUE if compass is available for use.
+     * @param {Function} errorCallback -  The callback which will be called when operation encounters an error.
+     * This callback function is passed a single string parameter containing the error message.
+     */
+    Diagnostic_Location.isCompassAvailable = function(successCallback, errorCallback) {
+        return cordova.exec(Diagnostic._ensureBoolean(successCallback),
+            errorCallback,
+            'Diagnostic_Location',
+            'isCompassAvailable',
+            []);
     };
 
     return Diagnostic_Location;

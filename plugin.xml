@@ -29,6 +29,8 @@
             <merges target="cordova.plugins.diagnostic" />
         </js-module>
 
+        <resource-file src="src/ios/Diagnostic_Resources.bundle" target="Diagnostic_Resources.bundle" />
+
         <header-file src="src/ios/Diagnostic.h" />
         <source-file src="src/ios/Diagnostic.m" />
 
@@ -102,6 +104,17 @@
 
         <header-file src="src/ios/Diagnostic_Wifi.h" />
         <source-file src="src/ios/Diagnostic_Wifi.m" />
+
+        <config-file parent="NSLocalNetworkUsageDescription" platform="ios" target="*-Info.plist">
+            <string>This app requires access to your local network in order to discover and connect to devices on the same network.</string>
+        </config-file>
+
+        <config-file parent="NSBonjourServices" platform="ios" target="*-Info.plist">
+            <array>
+                <string>_lnp._tcp.</string>
+                <string>_bonjour._tcp.</string>
+            </array>
+        </config-file>
         <!--END_MODULE WIFI-->
 
         <!--BEGIN_MODULE CAMERA-->
@@ -212,6 +225,9 @@
         <config-file target="*-Info.plist" parent="NSCalendarsUsageDescription">
             <string>This app requires calendar access to function properly.</string>
         </config-file>
+        <config-file target="*-Info.plist" parent="NSCalendarsFullAccessUsageDescription">
+            <string>This app requires full calendar access to function properly.</string>
+        </config-file>
 
         <header-file src="src/ios/Diagnostic_Calendar.h" />
         <source-file src="src/ios/Diagnostic_Calendar.m" />
@@ -305,7 +321,7 @@
         </config-file>
 
         <config-file parent="/*" target="AndroidManifest.xml">
-            <uses-permission android:name="android.permission.BLUETOOTH" />
+            <uses-permission android:maxSdkVersion="30" android:name="android.permission.BLUETOOTH" />
         </config-file>
 
         <js-module name="Diagnostic_Bluetooth" src="www/android/diagnostic.bluetooth.js">

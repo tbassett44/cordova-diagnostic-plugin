@@ -1,5 +1,126 @@
 # CHANGELOG
 
+**v7.4.0**
+- (ios) Fix `requestCalendarAuthorization` on iOS 17+
+  - Fixes [issue #512](https://github.com/dpa99c/cordova-diagnostic-plugin/issues/512)
+  - Merged from [PR #538](https://github.com/dpa99c/cordova-diagnostic-plugin/pull/538)
+- (android) Added shared request-state helpers and integrated them into all three specialized Android wrappers.
+  - Fixes [issue #487](https://github.com/dpa99c/cordova-diagnostic-plugin/issues/487)
+- (doc) Fix `getBluetoothAuthorizationStatus` example.
+  - Fixes [issue #485](https://github.com/dpa99c/cordova-diagnostic-plugin/issues/485)
+- (ios) feat: add `deviceSupportsMobileData` to check if the device has a cellular network interface.
+  - Merged from [PR #528](https://github.com/dpa99c/cordova-diagnostic-plugin/pull/528)
+
+**v7.3.1**
+* (android) add explicit support for runtime permissions up to API 37
+
+**v7.3.0**
+* (ios & android) feat: add `isLowPowerModeEnabled()` and `onLowPowerModeChange()` to core module to check if low power mode is enabled on the device.
+* (android) feat: add `isIgnoringBatteryOptimizations()` and `requestIgnoreBatteryOptimizations()` to core module to check if the app is ignoring battery optimizations and request to be added to the ignore list.
+
+
+**v7.2.10**
+(ios) feat: support optional specification of desired location accuracy when requesting location accuracy permission.
+
+**v7.2.9**
+(ios) crashfix: Refactored local-network permission flow to use one deterministic start path with guarded callback handling:
+- Consolidated duplicated browse/publish start logic into a single helper used by both status and authorisation APIs.
+- Added uniform exception guards and fallback completion for asynchronous callback and delegate execution paths.
+- Added synchronised request-state transitions and consistent timeout handling to reduce overlapping or stuck requests.
+
+
+**v7.2.8**
+(ios) bugfix: Avoid reporting false-positive Local Network Permission Denied by returning indeterminate result, instead of denied, if NSNetService publish fails with an error, as it can fail for reasons other than permission denied.
+
+**v7.2.7**
+(ios) bugfix: Handle DNS PolicyDenied like EPERM for local network permission detection
+
+**v7.2.6**
+* (ios) fix: Local Network status check now accepts a configurable timeout, detects permission denials via NWBrowser errors/NSNetService failures, and returns `UNKNOWN` instead of `DENIED_ALWAYS` when the probe times out. This works around an issue where, if the network stack is under load, local network permission may be falsely reported as denied because iOS fails to resolve the Bonjour service within the default timeout period.
+
+**v7.2.5**
+* (ios) feat: add check/request local network authorization to Wifi module
+  * Resolves [#524](https://github.com/dpa99c/cordova-diagnostic-plugin/issues/524)
+
+**v7.2.4**
+* (android & ios) feat: add `isCompassAvailable()` to detect availability of compass for device heading.
+* (doc) update getCameraRollAuthorizationStatus example to include accessLevel parameter
+  * Merged from PR [#532](https://github.com/dpa99c/cordova-diagnostic-plugin/pull/532)
+* (android) fix(Diagnostic_Bluethooth.java): Value null at 0 of type org.json.JSONObject$1 cannot be converted to JSONArray
+  * Merged from PR [#529](https://github.com/dpa99c/cordova-diagnostic-plugin/pull/529)
+
+**v7.2.3**
+* (android) bugfix: dynamically resolve BuildConfig class (and remove hard-coded example app package name) when determining isDebugBuild()
+
+**v7.2.2**
+* (ios & android) feat: add isDebugBuild()
+* fix: Separate isMobileDataEnabled() for Android vs isMobileDataAuthorized() for iOS. 
+  * Resolves [#482](https://github.com/dpa99c/cordova-diagnostic-plugin/issues/482)
+
+
+**v7.2.1**
+* (android) fix logic in native resolution of single combined permission status in `getCameraAuthorizationStatus()` so it handles case where storage permissions are not requested
+
+**v7.2.0**
+* (android) feat: direct getExternalSdCardDetails without permission request
+  * Merged from PR [#501](https://github.com/dpa99c/cordova-diagnostic-plugin/pull/501)
+* (doc) Add note about reinstalling plugin after adding modules preference to config.xml
+* (doc) Clarify functionality of `enableDebug()` method
+  * Merged from PR [#522](https://github.com/dpa99c/cordova-diagnostic-plugin/pull/522)
+* (ios) Add conditions to not use CTCellularData on Mac Catalyst.
+  * Merged from PR [#521](https://github.com/dpa99c/cordova-diagnostic-plugin/pull/521)
+  * Resolves [#520](https://github.com/dpa99c/cordova-diagnostic-plugin/issues/520)
+* (ios) feat: add switchToNotificationSettings function for iOS platform
+  * Merged from PR [#517](https://github.com/dpa99c/cordova-diagnostic-plugin/pull/517)
+* (ios) feat: add Resource Bundle to provide the Privacy Manifest
+  * Merged from PR [#516](https://github.com/dpa99c/cordova-diagnostic-plugin/pull/516)
+* (android) fix: Bump WRITE_EXTERNAL_STORAGE to 32 for camera
+  * Merged from PR [#510](https://github.com/dpa99c/cordova-diagnostic-plugin/pull/510)
+  * Resolves [#518](https://github.com/dpa99c/cordova-diagnostic-plugin/issues/518)
+* (doc) fix: recommend use of `<edit-config>` instead of `<config-file>`
+  * Merged from PR [#505](https://github.com/dpa99c/cordova-diagnostic-plugin/pull/505)
+* (android) fix: remove unused imports
+  * Merged from PR [#504](https://github.com/dpa99c/cordova-diagnostic-plugin/pull/504)
+* (doc) correct example log for Ephemeral permission granted
+  * Merged from PR [#503](https://github.com/dpa99c/cordova-diagnostic-plugin/pull/503)
+* (android) fix: replace deprecated StatFs functions
+  * Merged from PR [#502](https://github.com/dpa99c/cordova-diagnostic-plugin/pull/502)
+* (android) improve camera authorisation handling and support new behaviour in API 34 / Android 14
+  * Add `getCameraAuthorizationStatuses()` to return the individual statuses of requested permissions related to camera
+  * Change `getCameraAuthorizationStatus()` to natively derive the single combined status result based upon build SDK version and requested permission statuses
+    * Return a `LIMITED` status on Android 14 if user selects limited access to photo library (return `GRANTED` if user selects to allow access to all)
+  * Resolves [#519](https://github.com/dpa99c/cordova-diagnostic-plugin/issues/519)
+
+
+**v7.1.4**
+* (android) bugfix: decide if a permission is implicitly granted by checking if the device runtime is less than, but the build SDK used for the app is greater is or equal than, the SDK version in which the permission was added.
+  * Resolves [#508](https://github.com/dpa99c/cordova-diagnostic-plugin/issues/508)
+* (android) tweak: throw error if a requested runtime permission is not supported by the build SDK version
+* (android) bugfix: when requesting camera permission, storage permission should also be requested by default if not specified but is currently not being
+
+
+**v7.1.3**
+* (android) update camera module to support READ_MEDIA permissions on Android 13+
+* (android): For new runtime permissions added in API 33, consider them implicitly granted if the build SDK >= 33 and device runtime is < 33.
+  * Resolves [#493](https://github.com/dpa99c/cordova-diagnostic-plugin/issues/493)
+* (android) fix: Return error if attempting to change Bluetooth state when build SDK >= API 33 as this is no longer support.
+  * Resolves [#496](https://github.com/dpa99c/cordova-diagnostic-plugin/issues/496)
+* (android) fix: getExternalSdCardDetails on API 33
+  * Merged from PR [#495](https://github.com/dpa99c/cordova-diagnostic-plugin/pull/495)
+* (types) Using unlimited arrays in the TypeScript definition
+  * Merged from PR [#497](https://github.com/dpa99c/cordova-diagnostic-plugin/pull/497)    
+
+
+**v7.1.2**
+* (Android) fix: Data roaming setting not available on API 32+
+* (Android) Support new media storage permissions on Android 13 / API 33.
+  * Resolves [#488](https://github.com/dpa99c/cordova-diagnostic-plugin/issues/488).
+* (ios) bugfix: Check argument for Photo Library Access Level is not null before attempting to perform string compare.
+  * Resolves [#483](https://github.com/dpa99c/cordova-diagnostic-plugin/issues/483).
+* (doc) Document issue with "Only this time" option in run-time permissions on Android 11+.
+  * Resolves [#486](https://github.com/dpa99c/cordova-diagnostic-plugin/issues/486).
+
+
 **v7.1.1**
 * (Android, iOS) feat: Add `isMobileDataEnabled()` to core module.
     * Based on PR [#478](https://github.com/dpa99c/cordova-diagnostic-plugin/pull/478)

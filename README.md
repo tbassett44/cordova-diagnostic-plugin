@@ -41,10 +41,19 @@ Cordova diagnostic plugin [![Latest Stable Version](https://img.shields.io/npm/v
     - [restart()](#restart)
     - [enableDebug()](#enabledebug)
     - [getCurrentBatteryLevel()](#getcurrentbatterylevel)
+    - [isLowPowerModeEnabled()](#islowpowermodeenabled)
+    - [onLowPowerModeChange()](#onlowpowermodechange)
+    - [isIgnoringBatteryOptimizations()](#isignoringbatteryoptimizations)
+    - [requestIgnoreBatteryOptimizations()](#requestignorebatteryoptimizations)
     - [isAirplaneModeEnabled()](#isairplanemodeenabled)
     - [isMobileDataEnabled()](#ismobiledataenabled)
+    - [isMobileDataAuthorized()](#ismobiledataauthorized)
+    - [deviceSupportsMobileData()](#devicesupportsmobiledata)
+    - [isAccessibilityModeEnabled()](#isaccessibilitymodeenabled)
+    - [isTouchExplorationEnabled()](#istouchexplorationenabled)
     - [getDeviceOSVersion()](#getdeviceosversion)
     - [getBuildOSVersion()](#getbuildosversion)
+    - [isDebugBuild()](#isdebugbuild)
   - [Location module](#location-module)
     - [locationMode constants](#locationmode-constants)
     - [locationAuthorizationMode constants](#locationauthorizationmode-constants)
@@ -53,6 +62,7 @@ Cordova diagnostic plugin [![Latest Stable Version](https://img.shields.io/npm/v
     - [isLocationEnabled()](#islocationenabled)
     - [isGpsLocationAvailable()](#isgpslocationavailable)
     - [isGpsLocationEnabled()](#isgpslocationenabled)
+    - [isCompassAvailable()](#iscompassavailable)
     - [isNetworkLocationAvailable()](#isnetworklocationavailable)
     - [isNetworkLocationEnabled()](#isnetworklocationenabled)
     - [getLocationMode()](#getlocationmode)
@@ -82,6 +92,9 @@ Cordova diagnostic plugin [![Latest Stable Version](https://img.shields.io/npm/v
   - [WiFi module](#wifi-module)
     - [isWifiAvailable()](#iswifiavailable)
     - [isWifiEnabled()](#iswifienabled)
+    - [isLocalNetworkAuthorized()](#islocalnetworkauthorized)
+    - [getLocalNetworkAuthorizationStatus()](#getlocalnetworkauthorizationstatus)
+    - [requestLocalNetworkAuthorization()](#requestlocalnetworkauthorization)
     - [setWifiState()](#setwifistate)
     - [switchToWifiSettings()](#switchtowifisettings)
   - [Camera module](#camera-module)
@@ -89,6 +102,7 @@ Cordova diagnostic plugin [![Latest Stable Version](https://img.shields.io/npm/v
     - [isCameraAvailable()](#iscameraavailable)
     - [isCameraAuthorized()](#iscameraauthorized)
     - [getCameraAuthorizationStatus()](#getcameraauthorizationstatus)
+    - [getCameraAuthorizationStatuses()](#getcameraauthorizationstatuses)
     - [requestCameraAuthorization()](#requestcameraauthorization)
     - [isCameraRollAuthorized()](#iscamerarollauthorized)
     - [getCameraRollAuthorizationStatus()](#getcamerarollauthorizationstatus)
@@ -234,6 +248,11 @@ For example, to explicitly include all optional modules:
 To install only the core module and no optional modules, leave the preference value blank:
 
     <preference name="cordova.plugins.diagnostic.modules" value="" />
+
+**IMPORTANT:** After adding the preference to your `config.xml`, you'll need to uninstall then re-install the plugin to your project to apply the changes:
+```
+cordova plugin rm cordova.plugins.diagnostic --nosave && cordova plugin add cordova.plugins.diagnostic --nosave
+```
 
 ### Available modules
 
@@ -419,6 +438,9 @@ Indicates the user has granted access to the permission "when in use" (only when
 Addtionally, for notifications permissions:
 - `PROVISIONAL` - The app is provisionally authorized to post non-interruptive user notifications.
 - `EPHEMERAL` - The app is authorized to schedule or receive notifications for a limited amount of time.
+
+For cases where the platform cannot return a definitive answer, the plugin also exposes:
+- `UNKNOWN` (Android and iOS) - Returned when the underlying OS has not yet provided a concrete status (for example, if an iOS Local Network probe timed out). Treat this as a transient state and retry before surfacing a denial to the user.
 
 #### Example
 
@@ -651,6 +673,7 @@ Platforms: Android
 
 Checks if the device data roaming setting is enabled.
 Returns true if data roaming is enabled.
+Not available on Android 12L / API 32+
 
     cordova.plugins.diagnostic.isDataRoamingEnabled(successCallback, errorCallback);
 
@@ -869,7 +892,7 @@ The function is passed a single string parameter containing the error message.
 
 Platforms: Android and iOS
 
-Enables debug mode, which logs native debug messages to the native and JS consoles.
+Enables the plugin's debug mode, which logs native debug messages related to anything done with the plugin to the native and JS consoles.
 - For Android, log messages will appear in the native logcat output and in the JS console if Chrome Developer Tools is connected to the app Webview.
 - For iOS, log messages will appear in the native Xcode console output and in the JS console if Safari Web Inspector is connected to the app Webview.
 - Debug mode is initially disabled on plugin initialisation.
@@ -910,6 +933,95 @@ The function is passed a single `string` parameter containing the error message.
         console.log(`Current battery level is ${level}%`);
     });
 
+### isLowPowerModeEnabled()
+
+Platforms: Android and iOS
+
+Checks if low power mode is currently enabled on the device.
+
+    cordova.plugins.diagnostic.isLowPowerModeEnabled(successCallback, errorCallback);
+
+#### Parameters
+
+- {Function} successCallback -  The callback which will be called when operation is successful.
+The function is passed a single boolean parameter which is TRUE if low power mode is enabled.
+- {Function} errorCallback -  The callback which will be called when operation encounters an error.
+The function is passed a single string parameter containing the error message.
+
+#### Example usage
+
+    cordova.plugins.diagnostic.isLowPowerModeEnabled(function(enabled){
+        console.log(`Low power mode is currently ${enabled ? 'enabled' : 'disabled'}`);
+    }, function(error){
+        console.error("The following error occurred: "+error);
+    });
+
+### onLowPowerModeChange()
+
+Platforms: Android and iOS
+
+Registers a callback function to be called whenever the device low power mode status changes.
+
+    cordova.plugins.diagnostic.onLowPowerModeChange(callback);
+
+#### Parameters
+
+- {Function} callback - The callback which will be called whenever low power mode changes.
+The function is passed a single boolean parameter which is TRUE if low power mode is enabled.
+
+#### Example usage
+
+    cordova.plugins.diagnostic.onLowPowerModeChange(function(enabled){
+        console.log(`Low power mode changed: ${enabled ? 'enabled' : 'disabled'}`);
+    });
+
+### isIgnoringBatteryOptimizations()
+
+Platforms: Android
+
+Checks if the app is currently ignoring battery optimizations.
+
+    cordova.plugins.diagnostic.isIgnoringBatteryOptimizations(successCallback, errorCallback);
+
+#### Parameters
+
+- {Function} successCallback -  The callback which will be called when operation is successful.
+The function is passed a single boolean parameter which is TRUE if the app is ignoring battery optimizations.
+- {Function} errorCallback -  The callback which will be called when operation encounters an error.
+The function is passed a single string parameter containing the error message.
+
+#### Example usage
+
+    cordova.plugins.diagnostic.isIgnoringBatteryOptimizations(function(enabled){
+        console.log(`Ignoring battery optimizations: ${enabled ? 'yes' : 'no'}`);
+    }, function(error){
+        console.error("The following error occurred: "+error);
+    });
+
+### requestIgnoreBatteryOptimizations()
+
+Platforms: Android
+
+Prompts the user to allow the app to ignore battery optimizations.
+
+Requires permission `<uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />`, which needs to be added to the app's Android manifest.
+
+    cordova.plugins.diagnostic.requestIgnoreBatteryOptimizations(successCallback, errorCallback);
+
+#### Parameters
+
+- {Function} successCallback -  The callback which will be called when the system request UI is opened.
+- {Function} errorCallback -  The callback which will be called when operation encounters an error.
+The function is passed a single string parameter containing the error message.
+
+#### Example usage
+
+    cordova.plugins.diagnostic.requestIgnoreBatteryOptimizations(function(){
+        console.log("Opened battery optimization exemption request");
+    }, function(error){
+        console.error("The following error occurred: "+error);
+    });
+
 ### isAirplaneModeEnabled()
 
 Platforms: Android
@@ -930,19 +1042,17 @@ The function is passed a single string parameter containing the error message.
 #### Example usage
 
     cordova.plugins.diagnostic.isAirplaneModeEnabled(function(enabled){
-        console.log(`Airplane mode is currently ${enabled ? 'enabled' : 'disabled'}%`);
+        console.log(`Airplane mode is currently ${enabled ? 'enabled' : 'disabled'}`);
     });
 
-
-=======
     
 ### isMobileDataEnabled()
 
-Platforms: Android and iOS
+Platforms: Android
 
-Checks if mobile (cellular) data is currently enabled on the device.
+Checks if mobile (cellular) data is currently enabled in the device settings.
 
-On Android this requires permission `<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />`
+Requires permission `<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />`
 
 
     cordova.plugins.diagnostic.isMobileDataEnabled(successCallback, errorCallback);
@@ -958,7 +1068,95 @@ The function is passed a single string parameter containing the error message.
 #### Example usage
 
     cordova.plugins.diagnostic.isMobileDataEnabled(function(enabled){
-        console.log(`Mobile data is currently ${enabled ? 'enabled' : 'disabled'}%`);
+        console.log(`Mobile data is currently ${enabled ? 'enabled' : 'disabled'}`);
+    });``
+
+### isMobileDataAuthorized()
+
+Platforms: iOS
+
+Checks if mobile data is authorized for this app.
+
+Returns true if the per-app Mobile Data setting is set to enabled (regardless of whether the device is currently connected to a cellular network)
+
+    cordova.plugins.diagnostic.isMobileDataAuthorized(successCallback, errorCallback);
+
+#### Parameters
+
+- {Function} successCallback -  The callback which will be called when operation is successful.
+  The function is passed a single boolean parameter which is TRUE if mobile data is authorized.
+- {Function} errorCallback -  The callback which will be called when operation encounters an error.
+  The function is passed a single string parameter containing the error message.
+
+
+#### Example usage
+
+    cordova.plugins.diagnostic.isMobileDataAuthorized(function(authorized){
+        console.log(`Mobile data is currently ${authorized ? 'authorized' : 'unauthorized'}`);
+    });
+    
+### deviceSupportsMobileData()
+
+Platforms: iOS
+
+Checks if the device has a cellular network interface. This is an approximation of cellular hardware support; it does not report current connectivity or whether mobile data is authorized for the app.
+
+    cordova.plugins.diagnostic.deviceSupportsMobileData(successCallback, errorCallback);
+
+#### Parameters
+
+- {Function} successCallback - The callback which will be called when operation is successful.
+The function is passed a single boolean parameter which is TRUE if the device supports mobile data.
+- {Function} errorCallback - The callback which will be called when operation encounters an error.
+The function is passed a single string parameter containing the error message.
+
+#### Example usage
+
+    cordova.plugins.diagnostic.deviceSupportsMobileData(function(supported){
+        console.log(`Mobile data is ${supported ? 'supported' : 'not supported'} on this device.`);
+    });
+
+### isAccessibilityModeEnabled()
+
+Platforms: Android and iOS
+
+Checks if Accessibility Mode (Talkback on Android, VoiceOver on iOS) is currently enabled on the device.
+
+    cordova.plugins.diagnostic.isAccessibilityModeEnabled(successCallback, errorCallback);
+
+#### Parameters
+
+- {Function} successCallback -  The callback which will be called when the operation is successful.
+This callback function is passed a single boolean parameter which is TRUE if accessibility mode is enabled.
+- {Function} errorCallback -  The callback which will be called when the operation encounters an error.
+ This callback function is passed a single string parameter containing the error message.
+
+#### Example usage
+
+    cordova.plugins.diagnostic.isAccessibilityModeEnabled(function(enabled){
+        console.log(`Accessibility Mode is currently ${enabled ? 'enabled' : 'disabled'}`);
+    });
+    
+
+### isTouchExplorationEnabled()
+
+Platforms: Android
+
+Checks if touch exploration (in accessibility mode) is currently enabled on the device.
+
+    cordova.plugins.diagnostic.isTouchExplorationEnabled(successCallback, errorCallback);
+
+#### Parameters
+
+- {Function} successCallback -  The callback which will be called when the operation is successful.
+This callback function is passed a single boolean parameter which is TRUE if touch exploration (in accessibility mode) is enabled.
+- {Function} errorCallback -  The callback which will be called when the operation encounters an error.
+ This callback function is passed a single string parameter containing the error message.
+
+#### Example usage
+
+    cordova.plugins.diagnostic.isTouchExplorationEnabled(function(enabled){
+        console.log(`touch exploration is currently ${enabled ? 'enabled' : 'disabled'}`);
     });
     
 
@@ -985,9 +1183,9 @@ The function is passed a single string parameter containing the error message.
 #### Example usage
 
     cordova.plugins.diagnostic.getDeviceOSVersion(function(details){
-        console.log(`Version: ${details.version}%`); // "13.0"
-        console.log(`API level: ${details.apiLevel}%`); // 33
-        console.log(`API name: ${details.apiName}%`); // "TIRAMISU"
+        console.log(`Version: ${details.version}`); // "13.0"
+        console.log(`API level: ${details.apiLevel}`); // 33
+        console.log(`API name: ${details.apiName}`); // "TIRAMISU"
     });
 
 ### getBuildOSVersion()
@@ -1014,13 +1212,32 @@ The function is passed a single string parameter containing the error message.
 #### Example usage
 
     cordova.plugins.diagnostic.getBuildOSVersion(function(details){
-        console.log(`Target API level: ${details.targetApiLevel}%`); // 33
-        console.log(`Target API name: ${details.targetApiLevel}%`); // "TIRAMISU"
-        console.log(`Minimum API level: ${details.targetApiLevel}%`); // 21
-        console.log(`Target API name: ${details.targetApiLevel}%`); // "LOLLIPOP"
+        console.log(`Target API level: ${details.targetApiLevel}`); // 33
+        console.log(`Target API name: ${details.targetApiLevel}`); // "TIRAMISU"
+        console.log(`Minimum API level: ${details.targetApiLevel}`); // 21
+        console.log(`Target API name: ${details.targetApiLevel}`); // "LOLLIPOP"
     });
 
+### isDebugBuild()
 
+Platforms: Android & iOS
+
+Checks if currently running app build is a debug build.
+
+    cordova.plugins.diagnostic.isDebugBuild(successCallback, errorCallback);
+
+#### Parameters
+
+- {Function} successCallback -  The callback which will be called when the operation is successful.
+  This callback function is passed a single boolean parameter which is TRUE if touch exploration (in accessibility mode) is enabled.
+- {Function} errorCallback -  The callback which will be called when the operation encounters an error.
+  This callback function is passed a single string parameter containing the error message.
+
+#### Example usage
+
+    cordova.plugins.diagnostic.isDebugBuild(function(isDebug){
+        console.log(`current app build type is: ${isDebug ? 'debug' : 'release'}`);
+    });
 
 ## Location module
 
@@ -1095,6 +1312,7 @@ Platforms: Android & iOS
 
 - Defines constants for the various location accuracy authorization states on iOS 14+ and Android 12+.
 - See [CLAccuracyAuthorization](https://developer.apple.com/documentation/corelocation/claccuracyauthorization) for iOS 14+ and [approximate location](https://developer.android.com/training/location/permissions#approximate-request) for Android 12+
+- On iOS, these values can also be passed to `requestLocationAuthorization()` to set the desired [CLLocationAccuracy](https://developer.apple.com/documentation/corelocation/cllocationaccuracy).
 
 ```
 cordova.plugins.diagnostic.locationAccuracyAuthorization
@@ -1102,8 +1320,14 @@ cordova.plugins.diagnostic.locationAccuracyAuthorization
 
 #### Values
 
-- `FULL` - The user authorized the app to access location data with full accuracy.
-- `REDUCED` - The user authorized the app to access location data with reduced accuracy.
+- `FULL` - The user authorized the app to access location data with full accuracy. Alias for `BEST`. On iOS, sets `kCLLocationAccuracyBest`.
+- `REDUCED` - The user authorized the app to access location data with reduced accuracy. On iOS, sets `kCLLocationAccuracyReduced` - approximate location preserving region/city, typically within 1-20km, no GPS hardware engagement.
+- `BEST` - On iOS, sets `kCLLocationAccuracyBest`. May engage GPS hardware.
+- `BEST_FOR_NAVIGATION` - On iOS, sets `kCLLocationAccuracyBestForNavigation`. Highest accuracy using additional sensor data.
+- `NEAREST_TEN_METERS` - On iOS, sets `kCLLocationAccuracyNearestTenMeters`.
+- `HUNDRED_METERS` - On iOS, sets `kCLLocationAccuracyHundredMeters`.
+- `KILOMETER` - On iOS, sets `kCLLocationAccuracyKilometer`.
+- `THREE_KILOMETERS` - On iOS, sets `kCLLocationAccuracyThreeKilometers`.
 
 
 ### isLocationAvailable()
@@ -1218,6 +1442,30 @@ The function is passed a single string parameter containing the error message.
 
     cordova.plugins.diagnostic.isGpsLocationEnabled(function(enabled){
         console.log("GPS location is " + (enabled ? "enabled" : "disabled"));
+    }, function(error){
+        console.error("The following error occurred: "+error);
+    });
+
+### isCompassAvailable()
+
+Platforms: Android & iOS
+
+Checks if app is able to access device heading.
+
+    cordova.plugins.diagnostic.isCompassAvailable(successCallback, errorCallback);
+
+#### Parameters
+
+- {Function} successCallback -  The callback which will be called when operation is successful.
+The function is passed a single boolean parameter which is TRUE if compass is available for use.
+- {Function} errorCallback -  The callback which will be called when operation encounters an error.
+The function is passed a single string parameter containing the error message.
+
+
+#### Example usage
+
+    cordova.plugins.diagnostic.isCompassAvailable(function(available){
+        console.log("Compass is " + (available ? "available" : "not available"));
     }, function(error){
         console.error("The following error occurred: "+error);
     });
@@ -1481,6 +1729,16 @@ Notes for Android:
 - When the plugin is running on/built with Android 12+ / API 31+, you can specify requested location accuracy using the `accuracy` parameter.
     - If the build SDK/device version is <= Android 11 / API 30, `FULL` accuracy is implicitly granted.
 
+On iOS, the `accuracy` parameter sets the `desiredAccuracy` of the internal `CLLocationManager` used by the plugin:
+- `FULL` / `BEST` (default) - sets `kCLLocationAccuracyBest`, which may engage GPS hardware.
+- `REDUCED` - sets `kCLLocationAccuracyReduced`, providing approximate location (typically within 1-20km) without engaging GPS hardware.
+- `BEST_FOR_NAVIGATION` - sets `kCLLocationAccuracyBestForNavigation`, the highest accuracy using additional sensor data.
+- `NEAREST_TEN_METERS` - sets `kCLLocationAccuracyNearestTenMeters`.
+- `HUNDRED_METERS` - sets `kCLLocationAccuracyHundredMeters`.
+- `KILOMETER` - sets `kCLLocationAccuracyKilometer`.
+- `THREE_KILOMETERS` - sets `kCLLocationAccuracyThreeKilometers`.
+- Apps that only need the location permission for non-location purposes (e.g. to access the Wi-Fi SSID) should use `REDUCED` to avoid unnecessary battery drain.
+
 ```
 cordova.plugins.diagnostic.requestLocationAuthorization(successCallback, errorCallback, mode, accuracy);
 ```
@@ -1493,9 +1751,10 @@ cordova.plugins.diagnostic.requestLocationAuthorization(successCallback, errorCa
     - The function is passed a single string parameter containing the error message.
 - {String} mode - (optional / iOS & Android >= 10) location authorization mode specified as a [locationAuthorizationMode constant](#locationauthorizationmode-constants).
     - If not specified, defaults to `WHEN_IN_USE`.
-- {String} accuracy - (optional / Android 12+) requested location accuracy as a constant in `cordova.plugins.diagnostic.locationAccuracyAuthorization`
+- {String} accuracy - (optional / iOS & Android 12+) requested location accuracy as a constant in `cordova.plugins.diagnostic.locationAccuracyAuthorization`
     - If not specified, defaults to `cordova.plugins.diagnostic.locationAccuracyAuthorization.FULL`
-    - On Android <12 & iOS, has no effect.
+    - On iOS, sets the CLLocationManager's desiredAccuracy - see [locationAccuracyAuthorization constants](#locationaccuracyauthorization-constants) for the full list of available values.
+    - On Android <12, has no effect.
 
 #### Example usage
 
@@ -1573,7 +1832,7 @@ The function is passed a single string parameter containing the error message.
 #### Example usage
 
     cordova.plugins.diagnostic.getLocationAccuracyAuthorization(function(accuracy){
-       switch(status){
+       switch(accuracy){
            case cordova.plugins.diagnostic.locationAccuracyAuthorization.FULL:
                console.log("Full location accuracy is authorized");
                break;
@@ -1593,11 +1852,11 @@ Requests temporary access to full location accuracy for the application on iOS 1
 - By default on iOS 14+, when a user grants location permission, the app can only receive reduced accuracy locations.
 - If your app requires full (high-accuracy GPS) locations (e.g. a SatNav app), you need to call this method.
 - You must specify a purpose corresponds to a key in the `NSLocationTemporaryUsageDescriptionDictionary` entry in your app's `*-Info.plist` containing a message explaining the user why your app needs their exact location.
-You'll need to add this entry using a `<config-file>` block in your `config.xml`, e.g.:
+You'll need to add this entry using a `<config-file>` or `<edit-config>` block in your `config.xml`, e.g.:
 
 
     <platform name="ios">
-      <config-file platform="ios" target="*-Info.plist" parent="NSLocationTemporaryUsageDescriptionDictionary">
+      <config-file target="*-Info.plist" parent="NSLocationTemporaryUsageDescriptionDictionary">
         <dict>
           <key>navigation</key>
           <string>This app requires access to your exact location in order to provide SatNav route navigation.</string>
@@ -1942,10 +2201,8 @@ cordova.plugins.diagnostic.getBluetoothAuthorizationStatus(successCallback, erro
 
 #### Example usage
 
-    cordova.plugins.diagnostic.getBluetoothAuthorizationStatuses(function(statuses){
-        for(var permission in statuses){
-            console.log(permission + " permission is: " + statuses[permission]));
-        }
+    cordova.plugins.diagnostic.getBluetoothAuthorizationStatus(function(status){
+        console.log(permission + " permission is: " + status);
     }, function(error){
         console.error(error);
     });
@@ -2114,6 +2371,120 @@ The function is passed a single string parameter containing the error message.
         console.error("The following error occurred: "+error);
     });
 
+### isLocalNetworkAuthorized()
+
+Platforms: iOS
+
+Checks if the app is authorised to access devices on the local network (iOS 14+).
+On iOS versions prior to 14 this will always return TRUE as no local network authorization is required.
+An optional third argument allows you to override the fallback timeout (defaults to 2 seconds) by passing `{ timeoutMs: <number> }`.
+
+    cordova.plugins.diagnostic.isLocalNetworkAuthorized(successCallback, errorCallback);
+
+#### Parameters
+
+- {Function} successCallback - The callback which will be called when operation is successful.
+  The function is passed a single boolean parameter which is TRUE if the app is authorised to use the Local Network.
+- {Function} errorCallback - The callback which will be called when operation encounters an error.
+  The function is passed a single string parameter containing the error message.
+- {Object} [options] - Optional timeout control object. Provide `timeoutMs` (milliseconds) to override the default 2000 ms timeout.
+
+
+#### Example usage
+
+    cordova.plugins.diagnostic.isLocalNetworkAuthorized(function(authorized){
+        console.log("Local Network is " + (authorized ? "authorized" : "unauthorised"));
+    }, function(error){
+        console.error("The following error occurred: "+error);
+    });
+
+To wait longer before treating a slow response as indeterminate:
+
+```
+cordova.plugins.diagnostic.isLocalNetworkAuthorized(
+    function(authorized){
+        console.log("Local Network authorized? " + authorized);
+    },
+    console.error,
+    { timeoutMs: 8000 }
+);
+```
+
+### getLocalNetworkAuthorizationStatus()
+
+Platforms: iOS
+
+Returns the app's Local Network authorization status.
+On iOS 14+ this returns one of the values in `cordova.plugins.diagnostic.permissionStatus`: `NOT_REQUESTED`, `GRANTED`, `DENIED_ALWAYS`, `UNKNOWN`.
+`UNKNOWN` indicates that iOS did not return a definitive answer before the timeout elapsed, so the app can retry before warning the user.
+On iOS versions prior to 14 this will always return `GRANTED` as no authorization is required.
+
+    cordova.plugins.diagnostic.getLocalNetworkAuthorizationStatus(successCallback, errorCallback);
+
+#### Parameters
+
+- {Function} successCallback - The callback which will be called when operation is successful.
+  The function is passed a single string parameter which is one of the values in `cordova.plugins.diagnostic.permissionStatus`:
+  `NOT_REQUESTED`, `GRANTED`, `DENIED_ALWAYS`, `UNKNOWN`.
+- {Function} errorCallback - The callback which will be called when operation encounters an error.
+  The function is passed a single string parameter containing the error message.
+- {Object} [options] - Optional timeout override (defaults to 2 seconds). Provide `timeoutMs` (milliseconds) to customize the fallback duration.
+
+
+#### Example usage
+
+    cordova.plugins.diagnostic.getLocalNetworkAuthorizationStatus(function(status){
+        switch(status){
+            case cordova.plugins.diagnostic.permissionStatus.NOT_REQUESTED:
+                console.log("Local Network permission not requested");
+                break;
+            case cordova.plugins.diagnostic.permissionStatus.DENIED_ALWAYS:
+                console.log("Local Network permission denied");
+                break;
+            case cordova.plugins.diagnostic.permissionStatus.UNKNOWN:
+                console.log("Local Network permission could not be determined (retry recommended)");
+                break;
+            case cordova.plugins.diagnostic.permissionStatus.GRANTED:
+                console.log("Local Network permission granted");
+                break;
+        }
+    }, function(error){
+        console.error("The following error occurred: "+error);
+    });
+
+### requestLocalNetworkAuthorization()
+
+Platforms: iOS
+
+Requests the user to authorise the app to access devices on the local network (iOS 14+).
+On iOS versions prior to 14 this does nothing and will return success as no authorization is required.
+May return `UNKNOWN` if iOS does not respond before the native APIs time out, allowing the app to retry.
+
+    cordova.plugins.diagnostic.requestLocalNetworkAuthorization(successCallback, errorCallback);
+
+#### Parameters
+
+- {Function} successCallback - The callback which will be called when operation is successful.
+  The function is passed a single string parameter which is one of the values in `cordova.plugins.diagnostic.permissionStatus`:
+  `NOT_REQUESTED`, `GRANTED`, `DENIED_ALWAYS`, `UNKNOWN`.
+- {Function} errorCallback - The callback which will be called when operation encounters an error.
+  The function is passed a single string parameter containing the error message.
+
+
+#### Example usage
+
+    cordova.plugins.diagnostic.requestLocalNetworkAuthorization(function(status){
+        if(status === cordova.plugins.diagnostic.permissionStatus.GRANTED){
+            console.log("Local Network access granted");
+        }else if(status === cordova.plugins.diagnostic.permissionStatus.UNKNOWN){
+            console.log("Local Network status could not be determined, retrying may succeed");
+        }else{
+            console.log("Local Network access not granted: " + status);
+        }
+    }, function(error){
+        console.error("The following error occurred: "+error);
+    });
+
 ### setWifiState()
 
 Platforms: Android
@@ -2190,16 +2561,16 @@ Platforms: Android & iOS
 Checks if camera is available.
 
 Notes:
-- On Android & iOS this returns true if the device has a camera AND the application is authorized to use it.
+- On Android this returns true if the device has a camera.
+- On iOS this returns true if both the device has a camera AND the application is authorized to use it.
+- On Windows 10 Mobile this returns true if both the device has a rear-facing camera AND the application is authorized to use it.
 
 Notes for Android:
-- On Android by default this checks run-time permission for both `READ_EXTERNAL_STORAGE` and `CAMERA` because [cordova-plugin-camera@2.2+](https://github.com/apache/cordova-plugin-camera) requires both of these permissions.
-- The call signature `cordova.plugins.diagnostic.isCameraAvailable(successCallback, errorCallback, externalStorage)` is also supported for benefit of the [ionic-native Promise API wrapper](https://github.com/driftyco/ionic-native/blob/master/src/%40ionic-native/plugins/diagnostic/index.ts).
+- By default this also checks run-time storage permissions in addition to `CAMERA` permission because [cordova-plugin-camera](https://github.com/apache/cordova-plugin-camera) requires both of these permission sets.
+  - On Android 13+, storage permissions are `READ_MEDIA_IMAGES` and `READ_MEDIA_VIDEO`. On Android 12 and below, storage permissions are `READ_EXTERNAL_STORAGE` and `WRITE_EXTERNAL_STORAGE`.
 
 ```
-cordova.plugins.diagnostic.isCameraAvailable(params);
-cordova.plugins.diagnostic.isCameraAvailable(successCallback, errorCallback, params)
-cordova.plugins.diagnostic.isCameraAvailable(successCallback, errorCallback, externalStorage)
+cordova.plugins.diagnostic.isCameraAvailable(successCallback, errorCallback, storage)
 ```
 
 #### Parameters
@@ -2208,31 +2579,10 @@ cordova.plugins.diagnostic.isCameraAvailable(successCallback, errorCallback, ext
 The function is passed a single boolean parameter which is TRUE if camera is present and authorized for use.
     - {Function} errorCallback -  The callback which will be called when operation encounters an error.
 The function is passed a single string parameter containing the error message.
-    - {Boolean} externalStorage - (Android only) If true, checks permission for `READ_EXTERNAL_STORAGE` in addition to `CAMERA` run-time permission.
-Defaults to true.
+  - {Boolean} storage - (Android only) If true, requests storage permissions in addition to `CAMERA` run-time permission. Defaults to true.
 
 
 #### Example usage
-
-    cordova.plugins.diagnostic.isCameraAvailable({
-        successCallback: function(available){
-            console.log("Camera is " + (available ? "available" : "not available"));
-        },
-        errorCallback: function(error){
-            console.error("The following error occurred: "+error);
-        },
-        externalStorage: false
-    });
-
-    cordova.plugins.diagnostic.isCameraAvailable(
-        function(available){
-            console.log("Camera is " + (available ? "available" : "not available"));
-        }, function(error){
-            console.error("The following error occurred: "+error);
-        }, {
-            externalStorage: false
-        }
-    );
 
     cordova.plugins.diagnostic.isCameraAvailable(
         function(available){
@@ -2250,13 +2600,11 @@ Checks if the application is authorized to use the camera.
 
 Notes for Android:
 - This is intended for Android 6 / API 23 and above. Calling on Android 5.1 / API 22 and below will always return TRUE as permissions are already granted at installation time.
-- By default this checks run-time permission for both `READ_EXTERNAL_STORAGE` and `CAMERA` because [cordova-plugin-camera@2.2+](https://github.com/apache/cordova-plugin-camera) requires both of these permissions.
-- The call signature `cordova.plugins.diagnostic.isCameraAuthorized(successCallback, errorCallback, externalStorage)` is also supported for benefit of the [ionic-native Promise API wrapper](https://github.com/driftyco/ionic-native/blob/master/src/%40ionic-native/plugins/diagnostic/index.ts).
+- By default this also checks run-time storage permissions in addition to `CAMERA` permission because [cordova-plugin-camera](https://github.com/apache/cordova-plugin-camera) requires both of these permission sets.
+  - On Android 13+, storage permissions are `READ_MEDIA_IMAGES` and `READ_MEDIA_VIDEO`. On Android 12 and below, storage permissions are `READ_EXTERNAL_STORAGE` and `WRITE_EXTERNAL_STORAGE`.
 
 ```
-cordova.plugins.diagnostic.isCameraAuthorized(params);
-cordova.plugins.diagnostic.isCameraAuthorized(successCallback, errorCallback, params)
-cordova.plugins.diagnostic.isCameraAuthorized(successCallback, errorCallback, externalStorage)
+cordova.plugins.diagnostic.isCameraAuthorized(successCallback, errorCallback, storage)
 ```
 
 #### Parameters
@@ -2265,30 +2613,9 @@ cordova.plugins.diagnostic.isCameraAuthorized(successCallback, errorCallback, ex
 The function is passed a single boolean parameter which is TRUE if camera is authorized for use.
     - {Function} errorCallback -  The callback which will be called when operation encounters an error.
 The function is passed a single string parameter containing the error message.
-    - {Boolean} externalStorage - (Android only) If true, checks permission for `READ_EXTERNAL_STORAGE` in addition to `CAMERA` run-time permission.
-Defaults to true.
+  - {Boolean} storage - (Android only) If true, requests storage permissions in addition to `CAMERA` run-time permission. Defaults to true.
 
 #### Example usage
-
-    cordova.plugins.diagnostic.isCameraAuthorized({
-        successCallback: function(authorized){
-            console.log("App is " + (authorized ? "authorized" : "denied") + " access to the camera");
-        },
-        errorCallback: function(error){
-            console.error("The following error occurred: "+error);
-        },
-        externalStorage: false
-    });
-
-    cordova.plugins.diagnostic.isCameraAuthorized(
-        function(authorized){
-            console.log("App is " + (authorized ? "authorized" : "denied") + " access to the camera");
-        }, function(error){
-            console.error("The following error occurred: "+error);
-        }, {
-            externalStorage: false
-        }
-    );
 
     cordova.plugins.diagnostic.isCameraAuthorized(
         function(authorized){
@@ -2302,17 +2629,15 @@ Defaults to true.
 
 Platforms: Android and iOS
 
-Returns the camera authorization status for the application.
+Returns the combined camera authorization status for the application based on the relevant permissions.
 
 Notes for Android:
 - This is intended for Android 6 / API 23 and above. Calling on Android 5.1 / API 22 and below will always return GRANTED status as permissions are already granted at installation time.
-- By default this checks run-time permission for both `READ_EXTERNAL_STORAGE` and `CAMERA` because [cordova-plugin-camera@2.2+](https://github.com/apache/cordova-plugin-camera) requires both of these permissions.
-- The call signature `cordova.plugins.diagnostic.getCameraAuthorizationStatus(successCallback, errorCallback, externalStorage)` is also supported for benefit of the [ionic-native Promise API wrapper](https://github.com/driftyco/ionic-native/blob/master/src/%40ionic-native/plugins/diagnostic/index.ts).
+- By default this also checks run-time storage permissions in addition to `CAMERA` permission because [cordova-plugin-camera](https://github.com/apache/cordova-plugin-camera) requires both of these permission sets.
+  - On Android 13+, storage permissions are `READ_MEDIA_IMAGES` and `READ_MEDIA_VIDEO`. On Android 12 and below, storage permissions are `READ_EXTERNAL_STORAGE` and `WRITE_EXTERNAL_STORAGE`.
 
 ```
-cordova.plugins.diagnostic.getCameraAuthorizationStatus(params);
-cordova.plugins.diagnostic.getCameraAuthorizationStatus(successCallback, errorCallback, params)
-cordova.plugins.diagnostic.getCameraAuthorizationStatus(successCallback, errorCallback, externalStorage)
+cordova.plugins.diagnostic.getCameraAuthorizationStatus(successCallback, errorCallback, storage)
 ```
 
 #### Parameters
@@ -2321,23 +2646,10 @@ cordova.plugins.diagnostic.getCameraAuthorizationStatus(successCallback, errorCa
 The function is passed a single string parameter which indicates the authorization status as a [permissionStatus constant](#permissionstatus-constants).
     - {Function} errorCallback -  The callback which will be called when operation encounters an error.
 The function is passed a single string parameter containing the error message.
-    - {Boolean} externalStorage - (Android only) If true, checks permission for `READ_EXTERNAL_STORAGE` in addition to `CAMERA` run-time permission.
-Defaults to true.
+  - {Boolean} storage - (Android only) If true, requests storage permissions in addition to `CAMERA` run-time permission. Defaults to true.
 
 
 #### Example usage
-
-    cordova.plugins.diagnostic.getCameraAuthorizationStatus({
-        successCallback: function(status){
-            if(status === cordova.plugins.diagnostic.permissionStatus.GRANTED){
-                console.log("Camera use is authorized");
-            }
-        },
-        errorCallback: function(error){
-            console.error("The following error occurred: "+error);
-        },
-        externalStorage: false
-    });
 
     cordova.plugins.diagnostic.getCameraAuthorizationStatus(
         function(status){
@@ -2346,15 +2658,39 @@ Defaults to true.
             }
         }, function(error){
             console.error("The following error occurred: "+error);
-        }, {
-            externalStorage: false
-        }
+        }, false
     );
 
-    cordova.plugins.diagnostic.getCameraAuthorizationStatus(
-        function(status){
-            if(status === cordova.plugins.diagnostic.permissionStatus.GRANTED){
-                console.log("Camera use is authorized");
+### getCameraAuthorizationStatuses()
+
+Platforms: Android
+
+Returns the individual camera authorization statuses for each of the relevant permissions.
+
+Notes for Android:
+- This is intended for Android 6 / API 23 and above. Calling on Android 5.1 / API 22 and below will always return GRANTED status as permissions are already granted at installation time.
+- By default this also checks run-time storage permissions in addition to `CAMERA` permission because [cordova-plugin-camera](https://github.com/apache/cordova-plugin-camera) requires both of these permission sets.
+  - On Android 13+, storage permissions are `READ_MEDIA_IMAGES` and `READ_MEDIA_VIDEO`. On Android 12 and below, storage permissions are `READ_EXTERNAL_STORAGE` and `WRITE_EXTERNAL_STORAGE`.
+
+```
+cordova.plugins.diagnostic.getCameraAuthorizationStatuses(successCallback, errorCallback, storage)
+```
+
+#### Parameters
+- {Object} params - (optional) parameters:
+  - {Function} successCallback -  The callback which will be called when operation is successful.
+    The function is passed a single object parameter where each key indicates the permission name and the value indicates the authorization status as a [permissionStatus constant](#permissionstatus-constants).
+  - {Function} errorCallback -  The callback which will be called when operation encounters an error.
+    The function is passed a single string parameter containing the error message.
+  - {Boolean} storage - (Android only) If true, requests storage permissions in addition to `CAMERA` run-time permission. Defaults to true.
+
+
+#### Example usage
+
+    cordova.plugins.diagnostic.getCameraAuthorizationStatuses(
+        function(statuses){
+            for(var permission in statuses){
+                console.log(permission + " permission is: " + statuses[permission]));
             }
         }, function(error){
             console.error("The following error occurred: "+error);
@@ -2375,48 +2711,24 @@ this plugin provides a default message, but you should override this with your s
 
 Notes for Android:
 - This is intended for Android 6 / API 23 and above. Calling on Android 5.1 / API 22 and below will have no effect as the permissions are already granted at installation time.
-- By default this requests run-time permission for both `READ_EXTERNAL_STORAGE` and `CAMERA` because [cordova-plugin-camera@2.2+](https://github.com/apache/cordova-plugin-camera) requires both of these permissions.
+- By default this requests run-time storage permissions in addition to `CAMERA` permission because [cordova-plugin-camera](https://github.com/apache/cordova-plugin-camera) requires both of these permission sets.
+  - On Android 13+, storage permissions are `READ_MEDIA_IMAGES` and `READ_MEDIA_VIDEO`. On Android 12 and below, storage permissions are `READ_EXTERNAL_STORAGE` and `WRITE_EXTERNAL_STORAGE`.
 - Requested run-time permissions which must be added to `AndroidManifest.xml` - see [Android camera permissions](#android-camera-permissions).
-- The call signature `cordova.plugins.diagnostic.requestCameraAuthorization(successCallback, errorCallback, externalStorage)` is also supported for benefit of the [ionic-native Promise API wrapper](https://github.com/driftyco/ionic-native/blob/master/src/%40ionic-native/plugins/diagnostic/index.ts).
 
 ```
-cordova.plugins.diagnostic.requestCameraAuthorization(params);
-cordova.plugins.diagnostic.requestCameraAuthorization(successCallback, errorCallback, params)
-cordova.plugins.diagnostic.requestCameraAuthorization(successCallback, errorCallback, externalStorage)
+cordova.plugins.diagnostic.requestCameraAuthorization(successCallback, errorCallback, storage)
 ```
 
 #### Parameters
 
 - {Object} params - (optional) parameters:
     - {Function} successCallback -  The callback which will be called when operation is successful.
-The function is passed a single string parameter indicating whether access to the camera was granted or denied:
-`cordova.plugins.diagnostic.permissionStatus.GRANTED` or `cordova.plugins.diagnostic.permissionStatus.DENIED_ALWAYS`
+The function is passed a single string parameter indicating the resulting permission status.
     - {Function} errorCallback -  The callback which will be called when operation encounters an error.
 The function is passed a single string parameter containing the error message.
-    - {Boolean} externalStorage - (Android only) If true, requests permission for `READ_EXTERNAL_STORAGE` in addition to `CAMERA` run-time permission.
-    Defaults to true.
+    - {Boolean} storage - (Android only) If true, requests storage permissions in addition to `CAMERA` run-time permission. Defaults to true.
 
 #### Example usage
-
-    cordova.plugins.diagnostic.requestCameraAuthorization({
-        successCallback: function(status){
-            console.log("Authorization request for camera use was " + (status == cordova.plugins.diagnostic.permissionStatus.GRANTED ? "granted" : "denied"));
-        },
-        errorCallback: function(error){
-            console.error(error);
-        },
-        externalStorage: false
-    });
-
-    cordova.plugins.diagnostic.requestCameraAuthorization(
-        function(status){
-            console.log("Authorization request for camera use was " + (status == cordova.plugins.diagnostic.permissionStatus.GRANTED ? "granted" : "denied"));
-        }, function(error){
-            console.error("The following error occurred: "+error);
-        }, {
-            externalStorage: false
-        }
-    );
 
     cordova.plugins.diagnostic.requestCameraAuthorization(
         function(status){
@@ -2462,7 +2774,7 @@ Platforms: iOS
 
 Returns the authorization status for the application to use the Camera Roll in Photos app.
 
-    cordova.plugins.diagnostic.getCameraRollAuthorizationStatus(successCallback, errorCallback);
+    cordova.plugins.diagnostic.getCameraRollAuthorizationStatus(successCallback, errorCallback, accessLevel);
 
 #### Parameters
 
@@ -2553,7 +2865,7 @@ Platforms: iOS
 - Can only be used if the automatic prompt to select limited library is disabled in the app's `Info.plist` by adding the following section to `<platform name="ios">` in the app's `config.xml`:
 
 ```xml
-<config-file parent="PHPhotoLibraryPreventAutomaticLimitedAccessAlert" platform="ios" target="*-Info.plist">
+<config-file target="*-Info.plist" parent="PHPhotoLibraryPreventAutomaticLimitedAccessAlert">
   <true/>
 </config-file>
 ```
@@ -2732,7 +3044,7 @@ The function is passed a single string parameter containing the error message.
                 console.log("Provisional permission granted");
                 break;
             case cordova.plugins.diagnostic.permissionStatus.EPHEMERAL:
-                console.log("Provisional permission granted");
+                console.log("Ephemeral permission granted");
                 break;
         }
     }, function(error){
@@ -2780,11 +3092,11 @@ Requests remote notifications authorization for the application.
 
 ### switchToNotificationSettings()
 
-Platforms: Android
+Platforms: Android & iOS
 
 Open notification settings for your app
 
-On Android versions lower than O, this will open the same page as `switchToSettings()`.
+On Android versions lower than O and on iOS versions lower than 15.4, this will open the same page as `switchToSettings()`.
 
     cordova.plugins.diagnostic.switchToNotificationSettings();
 
@@ -3534,7 +3846,7 @@ Checks if the application is authorized to use external storage.
 
 Notes for Android:
 - This is intended for Android 6 / API 23 and above. Calling on Android 5.1 / API 22 and below will always return TRUE as permissions are already granted at installation time.
-- This checks for `READ_EXTERNAL_STORAGE` `CAMERA` run-time permission.
+- This checks for `READ_EXTERNAL_STORAGE` run-time permission.
 
 ```
 cordova.plugins.diagnostic.isExternalStorageAuthorized(successCallback, errorCallback);
@@ -3652,8 +3964,6 @@ Whereas this method returns:
 
 which are on external removable storage.
 
-- Requires permission for `READ_EXTERNAL_STORAGE` run-time permission which must be added to `AndroidManifest.xml`.
-
 ```
 cordova.plugins.diagnostic.getExternalSdCardDetails(successCallback, errorCallback);
 ```
@@ -3668,7 +3978,7 @@ Each array entry is an object with the following keys:
     - {String} path - absolute path to the storage location
     - {String} filePath - absolute path prefixed with file protocol for use with cordova-plugin-file
     - {Boolean} canWrite - true if the location is writable
-    - {Integer} freeSpace - number of bytes of free space on the device on which the storage locaiton is mounted.
+    - {Integer} freeSpace - number of bytes of free space on the device on which the storage location is mounted.
     - {String} type - indicates the type of storage location: either "application" if the path is an Android application sandbox path or "root" if the path is the device root.
 - {Function} errorCallback -  The callback which will be called when operation encounters an error.
 The function is passed a single string parameter containing the error message.
@@ -3727,6 +4037,7 @@ The plugin defines all [dangerous permissions](http://developer.android.com/guid
 - `cordova.plugins.diagnostic.permission.ACCESS_BACKGROUND_LOCATION`
 - `cordova.plugins.diagnostic.permission.ACCESS_COARSE_LOCATION`
 - `cordova.plugins.diagnostic.permission.ACCESS_FINE_LOCATION`
+- `cordova.plugins.diagnostic.permission.ACCESS_LOCAL_NETWORK`
 - `cordova.plugins.diagnostic.permission.ACCESS_MEDIA_LOCATION`
 - `cordova.plugins.diagnostic.permission.ACTIVITY_RECOGNITION`
 - `cordova.plugins.diagnostic.permission.ADD_VOICEMAIL`
@@ -3742,6 +4053,7 @@ The plugin defines all [dangerous permissions](http://developer.android.com/guid
 - `cordova.plugins.diagnostic.permission.NEARBY_WIFI_DEVICES`
 - `cordova.plugins.diagnostic.permission.POST_NOTIFICATIONS`
 - `cordova.plugins.diagnostic.permission.PROCESS_OUTGOING_CALLS`
+- `cordova.plugins.diagnostic.permission.RANGING`
 - `cordova.plugins.diagnostic.permission.READ_CALENDAR`
 - `cordova.plugins.diagnostic.permission.READ_CALL_LOG`
 - `cordova.plugins.diagnostic.permission.READ_CONTACTS`
@@ -3749,6 +4061,7 @@ The plugin defines all [dangerous permissions](http://developer.android.com/guid
 - `cordova.plugins.diagnostic.permission.READ_MEDIA_AUDIO`
 - `cordova.plugins.diagnostic.permission.READ_MEDIA_IMAGES`
 - `cordova.plugins.diagnostic.permission.READ_MEDIA_VIDEO`
+- `cordova.plugins.diagnostic.permission.READ_MEDIA_VISUAL_USER_SELECTED`
 - `cordova.plugins.diagnostic.permission.READ_PHONE_NUMBERS`
 - `cordova.plugins.diagnostic.permission.READ_PHONE_STATE`
 - `cordova.plugins.diagnostic.permission.READ_SMS`
@@ -3764,13 +4077,96 @@ The plugin defines all [dangerous permissions](http://developer.android.com/guid
 - `cordova.plugins.diagnostic.permission.WRITE_CONTACTS`
 - `cordova.plugins.diagnostic.permission.WRITE_EXTERNAL_STORAGE`
 
+
+##### Android 11+ runtime permissions
+Android 11 introduced a new option for the user when granting runtime permissions: "Only this time"/"Ask every time".
+This allows the user to temporarily grant a permission only for the current app session: the requested permission will be available to the app during the current session but when the app is restarted, permission will be revoked and the app will have to request it again.
+This causes a problem for this plugin because it is unable to detect that the permission has been silently revoked by Android in the new app session.
+
+When runtime permissions were introduced in Android 6.0, there was already a deficiency in the Android permissions model: the Android SDK provides no way to differentiate between a permission that has not been requested yet (`NOT_REQUESTED`) or has been permanently denied (`DENIED_ALWAYS`) - they have the same programmatic state. Therefore this plugin uses local persistent storage to flag when a given permission has been requested and granted via the plugin. So if Android indicates `NOT_REQUESTED`/`DENIED_ALWAYS`, the plugin uses the state of the persistent flag to determine if that permission has been requested before and therefore can differentiate between `NOT_REQUESTED` and `DENIED_ALWAYS`.
+
+This worked fine up until Android 10, however the "Only this time" option added in Android 11 causes a problem:
+There's no way for the plugin to tell if the user pressed "Only this time" or "Allow always" in the permissions dialog because the programmatic outcome in Android is the same: the permission state is `GRANTED`.
+Therefore in both cases, the plugin flags this permission as having been requested.
+But if the user pressed "Only this time", when the app is restarted the permission is silently revoked by Android and so when the native Android state indicates `NOT_REQUESTED`/`DENIED_ALWAYS`, the plugin determines that since the flag has been set for that permission, the state must be `DENIED_ALWAYS`.
+
+There is no programmatic solution that the plugin can implement to solve this - it is a deficiency in the Android permission states model.
+There is however a workaround which is to assume that even if the reported permission status is `DENIED_ALWAYS`, the permission *may* still be requestable.
+
+Here's a short example of how to do this using the `CAMERA` permission:
+
+```javascript
+
+let diagnostic, deviceOS;
+let cameraDeniedAlwaysAfterRequesting = false;
+
+function onDeviceReady(){
+    diagnostic = cordova.plugins.diagnostic; // alias to shorter namespace
+    diagnostic.getDeviceOSVersion(function(osDetails){
+        deviceOS = osDetails;
+        checkCameraPermission();
+    })
+}
+
+function checkCameraPermission(){
+    diagnostic.getPermissionAuthorizationStatus(function(status){
+
+        // If running on Android 11+ and status is DENIED_ALWAYS, assume it can still be requested (i.e. user selected "Only once" in previous app session)
+        if(deviceOS.apiLevel >= 30 && status === diagnostic.permissionStatus.DENIED_ALWAYS && !cameraDeniedAlwaysAfterRequesting){
+            status = diagnostic.permissionStatus.DENIED_ONCE;
+        }
+
+        switch(status){
+            case diagnostic.permissionStatus.GRANTED:
+                console.log("Camera permission is allowed")
+                break;
+            case diagnostic.permissionStatus.NOT_REQUESTED:
+                console.log("Camera permission not requested yet - requesting...")
+                requestCameraPermission();
+                break;
+            case diagnostic.permissionStatus.DENIED_ONCE:
+                console.log("Camera permission denied but can still request - requesting...")
+                requestCameraPermission();
+                break;
+            case diagnostic.permissionStatus.DENIED_ONCE:
+                console.log("Camera permission permanently denied - can't request");
+                break;
+        }
+    }, console.error, diagnostic.permission.CAMERA)
+};
+
+function requestCameraPermission(){
+    diagnostic.requestRuntimePermission(function(status){
+
+        // If result is DENIED_ALWAYS after requesting then it really is permanently denied
+        if(status === diagnostic.permissionStatus.DENIED_ALWAYS){
+            cameraDeniedAlwaysAfterRequesting = true;
+        }
+
+        // Re-check permission
+        checkCameraPermission();
+
+    }, console.error, diagnostic.permission.CAMERA);
+}
+
+document.addEventListener("deviceready", onDeviceReady, false);
+
+```
+
+
+
 ##### Runtime permissions example project
 
 While the [cordova-diagnostic-plugin-example](https://github.com/dpa99c/cordova-diagnostic-plugin-example) illustrates use of runtime permissions in the context of requesting location and camera access, the [cordova-diagnostic-plugin-android-runtime-example](https://github.com/dpa99c/cordova-diagnostic-plugin-android-runtime-example) project explicitly illustrates use of Android runtime permissions with this plugin.
 
 ##### Android Camera permissions
 
-Note that the Android variant of [`requestCameraAuthorization()`](#requestcameraauthorization) requests the `READ_EXTERNAL_STORAGE` permission, in addition to the `CAMERA` permission.
+Note that the Android variant of [`requestCameraAuthorization()`](#requestcameraauthorization), in addition to the `CAMERA` permission, by default also requests storage permissions.
+This is because the Android camera API requires access to the device's storage to store captured images and videos.
+
+On Android <=12, this requires the `WRITE_EXTERNAL_STORAGE` and `READ_EXTERNAL_STORAGE` permissions.
+On Android >12, this requires the `READ_MEDIA_IMAGES` and `READ_MEDIA_VIDEO` permissions.
+
 This is because the [cordova-plugin-camera@2.2+](https://github.com/apache/cordova-plugin-camera) requires both of these permissions.
 
 So to use this method in conjunction with the Cordova camera plugin, make sure you are using the most recent `cordova-plugin-camera` release: v2.2.0 or above.
@@ -3792,17 +4188,17 @@ When requesting permission to use device functionality, a message is displayed t
 These messages are stored in the `{project}-Info.plist` file under `NS*UsageDescription` keys.
 
 Upon installing this plugin into your project, it will add the following default messages to your plist.
-To override these defaults, you can use `<config-file>` blocks in your `config.xml`:
+To override these defaults, you can use `<edit-config>` blocks in your `config.xml`:
 
 `config.xml`
 
     <platform name="ios">
-        <config-file platform="ios" target="*-Info.plist" parent="NSLocationAlwaysUsageDescription">
+        <edit-config file="*-Info.plist" target="NSLocationAlwaysUsageDescription" mode="merge">
             <string>My custom message for always using location.</string>
-        </config-file>
-        <config-file platform="ios" target="*-Info.plist" parent="NSLocationWhenInUseUsageDescription">
+        </edit-config>
+        <edit-config file="*-Info.plist" target="NSLocationWhenInUseUsageDescription" mode="merge">
             <string>My custom message for using location when in use.</string>
-        </config-file>
+        </edit-config>
     </platform>
 
 # Example project

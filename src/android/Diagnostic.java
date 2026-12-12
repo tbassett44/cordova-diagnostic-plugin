@@ -43,26 +43,32 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import android.Manifest;
-import android.annotation.TargetApi;
 import android.app.Activity;
 import android.app.AlarmManager;
 import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
 import android.content.SharedPreferences;
+import android.content.IntentFilter;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.net.ConnectivityManager;
 import android.net.Uri;
 import android.os.BatteryManager;
 import android.os.Build;
+import android.os.PowerManager;
 import android.util.Log;
 
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.provider.Settings;
+import android.view.accessibility.AccessibilityManager;
 
 
 import androidx.core.app.ActivityCompat;
+
+import static android.content.Context.CONTEXT_INCLUDE_CODE;
+import static android.content.Context.CONTEXT_IGNORE_SECURITY;
 
 /**
  * Diagnostic plugin implementation for Android
@@ -140,7 +146,68 @@ public class Diagnostic extends CordovaPlugin{
         Diagnostic.addBiDirMapEntry(_permissionsMap, "READ_MEDIA_IMAGES", "android.permission.READ_MEDIA_IMAGES");
         Diagnostic.addBiDirMapEntry(_permissionsMap, "READ_MEDIA_VIDEO", "android.permission.READ_MEDIA_VIDEO");
 
+        // API 34+
+        Diagnostic.addBiDirMapEntry(_permissionsMap, "READ_MEDIA_VISUAL_USER_SELECTED", "android.permission.READ_MEDIA_VISUAL_USER_SELECTED");
+
+        // API 36+
+        Diagnostic.addBiDirMapEntry(_permissionsMap, "RANGING", "android.permission.RANGING");
+
+        // API 37+
+        Diagnostic.addBiDirMapEntry(_permissionsMap, "ACCESS_LOCAL_NETWORK", "android.permission.ACCESS_LOCAL_NETWORK");
+
         permissionsMap = Collections.unmodifiableMap(_permissionsMap);
+    }
+
+    /**
+     * Map of minimum build SDK version supported by defined permissions
+     */
+    protected static final Map<String, Integer> minSdkPermissionMap;
+    static {
+        Map<String, Integer> _permissionsMap = new HashMap <String, Integer>();
+
+        // API 26+
+        Diagnostic.addBiDirMapEntry(_permissionsMap, "ANSWER_PHONE_CALLS", 26);
+        Diagnostic.addBiDirMapEntry(_permissionsMap, "READ_PHONE_NUMBERS", 26);
+
+        // API 28+
+        Diagnostic.addBiDirMapEntry(_permissionsMap, "ACCEPT_HANDOVER", 28);
+
+        // API 29+
+        Diagnostic.addBiDirMapEntry(_permissionsMap, "ACCESS_BACKGROUND_LOCATION", 29);
+        Diagnostic.addBiDirMapEntry(_permissionsMap, "ACCESS_MEDIA_LOCATION", 29);
+        Diagnostic.addBiDirMapEntry(_permissionsMap, "ACTIVITY_RECOGNITION", 29);
+
+        // API 31+
+        Diagnostic.addBiDirMapEntry(_permissionsMap, "BLUETOOTH_ADVERTISE", 31);
+        Diagnostic.addBiDirMapEntry(_permissionsMap, "BLUETOOTH_CONNECT",   31);
+        Diagnostic.addBiDirMapEntry(_permissionsMap, "BLUETOOTH_SCAN",    31);
+        Diagnostic.addBiDirMapEntry(_permissionsMap, "UWB_RANGING",      31);
+
+        // API 33+
+        Diagnostic.addBiDirMapEntry(_permissionsMap, "BODY_SENSORS_BACKGROUND", 33);
+        Diagnostic.addBiDirMapEntry(_permissionsMap, "NEARBY_WIFI_DEVICES", 33);
+        Diagnostic.addBiDirMapEntry(_permissionsMap, "POST_NOTIFICATIONS", 33);
+        Diagnostic.addBiDirMapEntry(_permissionsMap, "READ_MEDIA_AUDIO", 33);
+        Diagnostic.addBiDirMapEntry(_permissionsMap, "READ_MEDIA_IMAGES", 33);
+        Diagnostic.addBiDirMapEntry(_permissionsMap, "READ_MEDIA_VIDEO", 33);
+
+        // API 34+
+        Diagnostic.addBiDirMapEntry(_permissionsMap, "READ_MEDIA_VISUAL_USER_SELECTED", 34);
+
+        minSdkPermissionMap = Collections.unmodifiableMap(_permissionsMap);
+    }
+
+    /**
+     * Map of maximum build SDK version supported by defined permissions
+     */
+    protected static final Map<String, Integer> maxSdkPermissionMap;
+    static {
+        Map<String, Integer> _permissionsMap = new HashMap <String, Integer>();
+
+        Diagnostic.addBiDirMapEntry(_permissionsMap, "READ_EXTERNAL_STORAGE", 32);
+        Diagnostic.addBiDirMapEntry(_permissionsMap, "WRITE_EXTERNAL_STORAGE", 32);
+
+        maxSdkPermissionMap = Collections.unmodifiableMap(_permissionsMap);
     }
 
 
@@ -184,9 +251,6 @@ public class Diagnostic extends CordovaPlugin{
     public static final String CPU_ARCH_MIPS = "MIPS";
     public static final String CPU_ARCH_MIPS_64 = "MIPS_64";
 
-    protected static final String externalStorageClassName = "cordova.plugins.Diagnostic_External_Storage";
-    protected static final Integer GET_EXTERNAL_SD_CARD_DETAILS_PERMISSION_REQUEST = 1000;
-
     /*************
      * Variables *
      *************/
@@ -208,6 +272,7 @@ public class Diagnostic extends CordovaPlugin{
 
     protected SharedPreferences sharedPref;
     protected SharedPreferences.Editor editor;
+    protected boolean currentLowPowerModeEnabled = false;
 
     /*************
      * Public API
@@ -236,8 +301,29 @@ public class Diagnostic extends CordovaPlugin{
         applicationContext = this.cordova.getActivity().getApplicationContext();
         sharedPref = cordova.getActivity().getSharedPreferences(TAG, Activity.MODE_PRIVATE);
         editor = sharedPref.edit();
+        currentLowPowerModeEnabled = isLowPowerModeEnabled();
+
+        if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP){
+            try {
+                applicationContext.registerReceiver(lowPowerModeChangedReceiver, new IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED));
+            } catch (Exception e) {
+                logWarning("Unable to register low power mode change receiver: " + e.getMessage());
+            }
+        }
 
         super.initialize(cordova, webView);
+    }
+
+    @Override
+    public void onDestroy() {
+        if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP){
+            try {
+                applicationContext.unregisterReceiver(lowPowerModeChangedReceiver);
+            } catch (Exception e) {
+                logWarning("Unable to unregister low power mode change receiver: " + e.getMessage());
+            }
+        }
+        super.onDestroy();
     }
 
     /**
@@ -266,6 +352,11 @@ public class Diagnostic extends CordovaPlugin{
                 switchToWirelessSettings();
                 callbackContext.success();
             } else if(action.equals("isDataRoamingEnabled")) {
+                if(Build.VERSION.SDK_INT <= 32) { // Android 12L
+                    callbackContext.success(isDataRoamingEnabled() ? 1 : 0);
+                } else {
+                    callbackContext.error("Data roaming setting not available on Android 12L / API32+");
+                }
                 callbackContext.success(isDataRoamingEnabled() ? 1 : 0);
             } else if(action.equals("getPermissionAuthorizationStatus")) {
                 this.getPermissionAuthorizationStatus(args);
@@ -281,18 +372,31 @@ public class Diagnostic extends CordovaPlugin{
                 callbackContext.success(isDeviceRooted() ? 1 : 0);
             } else if(action.equals("isMobileDataEnabled")) {
                 callbackContext.success(isMobileDataEnabled() ? 1 : 0);
+            } else if(action.equals("isAccessibilityModeEnabled")) {
+                callbackContext.success(isAccessibilityModeEnabled() ? 1 : 0);
+            } else if (action.equals("isTouchExplorationEnabled")) {
+                callbackContext.success(isAccessibilityTouchExplorationEnabled() ? 1 : 0);
             } else if(action.equals("restart")) {
                 this.restart(args);
             } else if(action.equals("getArchitecture")) {
                 callbackContext.success(getCPUArchitecture());
             } else if(action.equals("getCurrentBatteryLevel")) {
                 callbackContext.success(getCurrentBatteryLevel());
+            } else if(action.equals("isLowPowerModeEnabled")) {
+                callbackContext.success(isLowPowerModeEnabled() ? 1 : 0);
+            } else if(action.equals("isIgnoringBatteryOptimizations")) {
+                callbackContext.success(isIgnoringBatteryOptimizations() ? 1 : 0);
+            } else if(action.equals("requestIgnoreBatteryOptimizations")) {
+                requestIgnoreBatteryOptimizations();
+                callbackContext.success();
             } else if(action.equals("isAirplaneModeEnabled")) {
                 callbackContext.success(isAirplaneModeEnabled() ? 1 : 0);
             } else if(action.equals("getDeviceOSVersion")) {
                 callbackContext.success(getDeviceOSVersion());
             } else if(action.equals("getBuildOSVersion")) {
                 callbackContext.success(getBuildOSVersion());
+            } else if(action.equals("isDebugBuild")) {
+                callbackContext.success(isDebugBuild() ? 1 : 0);
             } else {
                 handleError("Invalid action");
                 return false;
@@ -315,13 +419,7 @@ public class Diagnostic extends CordovaPlugin{
 
 
     public boolean isDataRoamingEnabled() throws Exception {
-        boolean result;
-        if (Build.VERSION.SDK_INT < 17) {
-            result = Settings.System.getInt(this.cordova.getActivity().getContentResolver(), Settings.Global.DATA_ROAMING, 0) == 1;
-        }else{
-            result = Settings.Global.getInt(this.cordova.getActivity().getContentResolver(), Settings.Global.DATA_ROAMING, 0) == 1;
-        }
-        return result;
+        return Settings.Global.getInt(this.cordova.getActivity().getContentResolver(), Settings.Global.DATA_ROAMING, 0) == 1;
     }
 
     public void switchToAppSettings() {
@@ -463,6 +561,39 @@ public class Diagnostic extends CordovaPlugin{
         return mobileDataEnabled;
     }
 
+    public boolean isAccessibilityModeEnabled(){
+        boolean result = false;
+        try {
+            AccessibilityManager am = (AccessibilityManager) cordova.getContext().getSystemService(Context.ACCESSIBILITY_SERVICE);
+            result = am.isEnabled();
+        } catch (Exception e) {
+            logDebug(e.getMessage());
+        }
+        logDebug("Accessibility mode enabled: " + result);
+        return result;
+    }
+
+    public boolean isAccessibilityTouchExplorationEnabled() {
+        boolean result = false;
+        try {
+            AccessibilityManager am = (AccessibilityManager) cordova.getContext().getSystemService(Context.ACCESSIBILITY_SERVICE);
+            result = am.isTouchExplorationEnabled();
+        } catch (Exception e) {
+            logDebug(e.getMessage());
+        }
+        logDebug("Accessibility touch exploration enabled: " + result);
+        return result;
+    }
+
+    private boolean isDebugBuild() throws Exception {
+        Context context = this.cordova.getActivity().getApplicationContext();
+        ClassLoader classLoader = context.createPackageContext(context.getPackageName(), CONTEXT_INCLUDE_CODE | CONTEXT_IGNORE_SECURITY).getClassLoader();
+        Class<?> buildConfigClass = classLoader.loadClass(context.getPackageName() + ".BuildConfig");
+        boolean result = buildConfigClass.getField("DEBUG").getBoolean(null);
+        logDebug("Debug build: " + result);
+        return result;
+    }
+
     /************
      * Internals
      ***********/
@@ -554,18 +685,10 @@ public class Diagnostic extends CordovaPlugin{
             if(!permissionsMap.containsKey(permission)){
                 throw new Exception("Permission name '"+permission+"' is not a valid permission");
             }
-            if(Build.VERSION.SDK_INT < 29 && permission.equals("ACCESS_BACKGROUND_LOCATION")){
-                // This version of Android doesn't support background location permission so check for standard coarse location permission
-                permission = "ACCESS_COARSE_LOCATION";
-            }
-            if(Build.VERSION.SDK_INT < 29 && permission.equals("ACTIVITY_RECOGNITION")){
-                // This version of Android doesn't support activity recognition permission so check for body sensors permission
-                permission = "BODY_SENSORS";
-            }
             String androidPermission = permissionsMap.get(permission);
             Log.v(TAG, "Get authorisation status for "+androidPermission);
             boolean granted = hasRuntimePermission(androidPermission);
-            if(granted){
+            if(granted || isPermissionImplicitlyGranted(permission)){
                 statuses.put(permission, Diagnostic.STATUS_GRANTED);
             }else{
                 boolean showRationale = shouldShowRequestPermissionRationale(this.cordova.getActivity(), androidPermission);
@@ -588,13 +711,27 @@ public class Diagnostic extends CordovaPlugin{
         JSONArray permissionsToRequest = new JSONArray();
         for(int i = 0; i<currentPermissionsStatuses.names().length(); i++){
             String permission = currentPermissionsStatuses.names().getString(i);
+
+            if(!permissionsMap.containsKey(permission)){
+                throw new Exception("Permission name '"+permission+"' is not a supported permission");
+            }
+
             boolean granted = currentPermissionsStatuses.getString(permission) == Diagnostic.STATUS_GRANTED;
-            if(granted){
+            if(granted || isPermissionImplicitlyGranted(permission)){
                 Log.d(TAG, "Permission already granted for "+permission);
                 JSONObject requestStatuses = permissionStatuses.get(String.valueOf(requestId));
                 requestStatuses.put(permission, Diagnostic.STATUS_GRANTED);
                 permissionStatuses.put(String.valueOf(requestId), requestStatuses);
             }else{
+
+                if(minSdkPermissionMap.containsKey(permission) && getDeviceRuntimeSdkVersion() < minSdkPermissionMap.get(permission)){
+                    throw new Exception("Permission "+permission+" not supported for build SDK version "+getDeviceRuntimeSdkVersion());
+                }
+
+                if(maxSdkPermissionMap.containsKey(permission) && getDeviceRuntimeSdkVersion() > maxSdkPermissionMap.get(permission)){
+                    throw new Exception("Permission "+permission+" not supported for build SDK version "+getDeviceRuntimeSdkVersion());
+                }
+
                 String androidPermission = permissionsMap.get(permission);
                 Log.d(TAG, "Requesting permission for "+androidPermission);
                 permissionsToRequest.put(androidPermission);
@@ -608,6 +745,22 @@ public class Diagnostic extends CordovaPlugin{
             Log.d(TAG, "No permissions to request: returning result");
             sendRuntimeRequestResult(requestId);
         }
+    }
+
+    protected boolean isPermissionImplicitlyGranted(String permission) throws Exception{
+        boolean isImplicitlyGranted = false;
+        int buildTargetSdkVersion = getBuildTargetSdkVersion();
+        int deviceRuntimeSdkVersion = getDeviceRuntimeSdkVersion();
+
+        if(minSdkPermissionMap.containsKey(permission)){
+            int minSDKForPermission = minSdkPermissionMap.get(permission);
+            if(buildTargetSdkVersion >= minSDKForPermission && deviceRuntimeSdkVersion < minSDKForPermission) {
+                isImplicitlyGranted = true;
+                Log.v(TAG, "Permission "+permission+" is implicitly granted because while it's defined in build SDK version "+buildTargetSdkVersion+", the device runtime SDK version "+deviceRuntimeSdkVersion+" does not support it.");
+            }
+        }
+
+        return isImplicitlyGranted;
     }
 
     protected void sendRuntimeRequestResult(int requestId){
@@ -654,6 +807,17 @@ public class Diagnostic extends CordovaPlugin{
         String[] arr=new String[array.length()];
         for(int i=0; i<arr.length; i++) {
             arr[i]=array.optString(i);
+        }
+        return arr;
+    }
+
+    protected JSONArray stringArrayToJsonArray(String[] array) throws JSONException{
+        if(array==null)
+            return null;
+
+        JSONArray arr = new JSONArray();
+        for(int i=0; i<array.length; i++) {
+            arr.put(i, array[i]);
         }
         return arr;
     }
@@ -734,6 +898,17 @@ public class Diagnostic extends CordovaPlugin{
     public void executePluginJavascript(final String jsString){
         executeGlobalJavascript("cordova.plugins.diagnostic." + jsString);
     }
+
+    protected final BroadcastReceiver lowPowerModeChangedReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            final String action = intent.getAction();
+            if(instance != null && PowerManager.ACTION_POWER_SAVE_MODE_CHANGED.equals(action)){
+                Log.v(TAG, "lowPowerModeChangedReceiver");
+                instance.notifyLowPowerModeChange();
+            }
+        }
+    };
 
     /**
      * Performs a warm app restart - restarts only Cordova main activity
@@ -827,6 +1002,41 @@ public class Diagnostic extends CordovaPlugin{
         return bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
     }
 
+    protected boolean isLowPowerModeEnabled(){
+        if(Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP){
+            return false;
+        }
+        PowerManager powerManager = (PowerManager) cordova.getContext().getApplicationContext().getSystemService(Context.POWER_SERVICE);
+        return powerManager != null && powerManager.isPowerSaveMode();
+    }
+
+    protected boolean isIgnoringBatteryOptimizations(){
+        if(Build.VERSION.SDK_INT < Build.VERSION_CODES.M){
+            return true;
+        }
+        PowerManager powerManager = (PowerManager) cordova.getContext().getApplicationContext().getSystemService(Context.POWER_SERVICE);
+        return powerManager != null && powerManager.isIgnoringBatteryOptimizations(cordova.getActivity().getPackageName());
+    }
+
+    protected void requestIgnoreBatteryOptimizations(){
+        if(Build.VERSION.SDK_INT < Build.VERSION_CODES.M || isIgnoringBatteryOptimizations()){
+            return;
+        }
+
+        Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+        intent.setData(Uri.parse("package:" + cordova.getActivity().getPackageName()));
+        cordova.getActivity().startActivity(intent);
+    }
+
+    protected void notifyLowPowerModeChange(){
+        boolean lowPowerModeEnabled = isLowPowerModeEnabled();
+        if(lowPowerModeEnabled != currentLowPowerModeEnabled){
+            currentLowPowerModeEnabled = lowPowerModeEnabled;
+            logDebug("Low power mode changed to: " + lowPowerModeEnabled);
+            executePluginJavascript("_onLowPowerModeChange(" + (lowPowerModeEnabled ? "true" : "false") + ");");
+        }
+    }
+
     // https://stackoverflow.com/a/18237962/777265
     protected boolean hasBuildPermission(String permission)
     {
@@ -853,23 +1063,20 @@ public class Diagnostic extends CordovaPlugin{
     public JSONObject getDeviceOSVersion() throws Exception{
         JSONObject details = new JSONObject();
         details.put("version", Build.VERSION.RELEASE);
-        details.put("apiLevel", Build.VERSION.SDK_INT);
-        details.put("apiName", getNameForApiLevel(Build.VERSION.SDK_INT));
+        int buildVersion = getDeviceRuntimeSdkVersion();
+        details.put("apiLevel", buildVersion);
+        details.put("apiName", getNameForApiLevel(buildVersion));
         return details;
+    }
+
+    protected int getDeviceRuntimeSdkVersion() {
+        return Build.VERSION.SDK_INT;
     }
 
     public JSONObject getBuildOSVersion() throws Exception{
         JSONObject details = new JSONObject();
-        int targetVersion = 0;
-        int minVersion = 0;
-        Activity activity = instance.cordova.getActivity();
-        ApplicationInfo applicationInfo = activity.getPackageManager().getApplicationInfo(activity.getPackageName(), 0);
-        if (applicationInfo != null) {
-            targetVersion = applicationInfo.targetSdkVersion;
-            if(Build.VERSION.SDK_INT >= 24){
-                minVersion = applicationInfo.minSdkVersion;
-            }
-        }
+        int targetVersion = getBuildTargetSdkVersion();
+        int minVersion = getBuildMinimumSdkVersion();
 
         details.put("targetApiLevel", targetVersion);
         details.put("targetApiName", getNameForApiLevel(targetVersion));
@@ -877,6 +1084,29 @@ public class Diagnostic extends CordovaPlugin{
         details.put("minApiName", getNameForApiLevel(minVersion));
         return details;
     }
+
+    protected int getBuildTargetSdkVersion() throws Exception{
+        int targetVersion = 0;
+        Activity activity = instance.cordova.getActivity();
+        ApplicationInfo applicationInfo = activity.getPackageManager().getApplicationInfo(activity.getPackageName(), 0);
+        if (applicationInfo != null) {
+            targetVersion = applicationInfo.targetSdkVersion;
+        }
+        return targetVersion;
+    }
+
+    protected int getBuildMinimumSdkVersion() throws Exception{
+        int minVersion = 0;
+        Activity activity = instance.cordova.getActivity();
+        ApplicationInfo applicationInfo = activity.getPackageManager().getApplicationInfo(activity.getPackageName(), 0);
+        if (applicationInfo != null) {
+            if(Build.VERSION.SDK_INT >= 24){
+                minVersion = applicationInfo.minSdkVersion;
+            }
+        }
+        return minVersion;
+    }
+
 
     // https://stackoverflow.com/a/55946200/777265
     protected String getNameForApiLevel(int apiLevel) throws Exception{
@@ -888,6 +1118,15 @@ public class Diagnostic extends CordovaPlugin{
             }
         }
         return codeName;
+    }
+
+    protected String[] concatStrings(String[] A, String[] B) {
+        int aLen = A.length;
+        int bLen = B.length;
+        String[] C= new String[aLen+bLen];
+        System.arraycopy(A, 0, C, 0, aLen);
+        System.arraycopy(B, 0, C, aLen, bLen);
+        return C;
     }
 
     /************
@@ -946,17 +1185,7 @@ public class Diagnostic extends CordovaPlugin{
                 clearRequest(requestCode);
             }
 
-            Class<?> externalStorageClass = null;
-            try {
-                externalStorageClass = Class.forName(externalStorageClassName);
-            } catch( ClassNotFoundException e ){}
-
-            if(requestCode == GET_EXTERNAL_SD_CARD_DETAILS_PERMISSION_REQUEST && externalStorageClass != null){
-                Method method = externalStorageClass.getMethod("onReceivePermissionResult");
-                method.invoke(null);
-            }else{
-                context.success(statuses);
-            }
+            context.success(statuses);
         }catch(Exception e ) {
             handleError("Exception occurred onRequestPermissionsResult: ".concat(e.getMessage()), requestCode);
         }

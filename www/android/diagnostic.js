@@ -16,6 +16,21 @@ var Diagnostic = (function(){
     // Indicates if a runtime permissions request is in progress
     var requestInProgress = false;
 
+    Diagnostic._beginPermissionRequest = function(errorCallback){
+        if(requestInProgress){
+            if(typeof errorCallback === "function"){
+                errorCallback("A runtime permissions request is already in progress");
+            }
+            return false;
+        }
+        requestInProgress = true;
+        return true;
+    };
+
+    Diagnostic._endPermissionRequest = function(){
+        requestInProgress = false;
+    };
+
     /********************
      *
      * Public properties
@@ -32,6 +47,7 @@ var Diagnostic = (function(){
         "ACCESS_BACKGROUND_LOCATION": "ACCESS_BACKGROUND_LOCATION",
         "ACCESS_COARSE_LOCATION": "ACCESS_COARSE_LOCATION",
         "ACCESS_FINE_LOCATION": "ACCESS_FINE_LOCATION",
+        "ACCESS_LOCAL_NETWORK": "ACCESS_LOCAL_NETWORK",
         "ACCESS_MEDIA_LOCATION": "ACCESS_MEDIA_LOCATION",
         "ACTIVITY_RECOGNITION": "ACTIVITY_RECOGNITION",
         "ADD_VOICEMAIL": "ADD_VOICEMAIL",
@@ -47,6 +63,7 @@ var Diagnostic = (function(){
         "NEARBY_WIFI_DEVICES": "NEARBY_WIFI_DEVICES",
         "POST_NOTIFICATIONS": "POST_NOTIFICATIONS",
         "PROCESS_OUTGOING_CALLS": "PROCESS_OUTGOING_CALLS",
+        "RANGING": "RANGING",
         "READ_CALENDAR": "READ_CALENDAR",
         "READ_CALL_LOG": "READ_CALL_LOG",
         "READ_CONTACTS": "READ_CONTACTS",
@@ -54,6 +71,7 @@ var Diagnostic = (function(){
         "READ_MEDIA_AUDIO": "READ_MEDIA_AUDIO",
         "READ_MEDIA_IMAGES": "READ_MEDIA_IMAGES",
         "READ_MEDIA_VIDEO": "READ_MEDIA_VIDEO",
+        "READ_MEDIA_VISUAL_USER_SELECTED": "READ_MEDIA_VISUAL_USER_SELECTED",
         "READ_PHONE_NUMBERS": "READ_PHONE_NUMBERS",
         "READ_PHONE_STATE": "READ_PHONE_STATE",
         "READ_SMS": "READ_SMS",
@@ -88,7 +106,11 @@ var Diagnostic = (function(){
         // User denied access to this permission and checked "Never Ask Again" box.
         "DENIED_ALWAYS": "DENIED_ALWAYS",
         // App has not yet requested access to this permission.
-        "NOT_REQUESTED": "NOT_REQUESTED"
+        "NOT_REQUESTED": "NOT_REQUESTED",
+        // Platform has not provided a definitive status (e.g. timeout/indeterminate)
+        "UNKNOWN": "unknown",
+        // Limited access to the photo library on Android 14 (API 34) and above
+        "LIMITED": "LIMITED"
     };
 
     Diagnostic.cpuArchitecture = {
@@ -108,14 +130,38 @@ var Diagnostic = (function(){
      *
      ****************************/
     // Placeholder listeners
-    Diagnostic._onNFCStateChange =
+    Diagnostic._onLowPowerModeChange =
+        Diagnostic._onNFCStateChange =
         Diagnostic._onPermissionRequestComplete = function(){};
+
+    Diagnostic._combinePermissionStatuses = function(statuses){
+        var status = Diagnostic.permissionStatus.NOT_REQUESTED;
+        if(anyStatusIs(statuses, Diagnostic.permissionStatus.DENIED_ALWAYS)){
+            status = Diagnostic.permissionStatus.DENIED_ALWAYS;
+        }else if(anyStatusIs(statuses, Diagnostic.permissionStatus.DENIED_ONCE)){
+            status = Diagnostic.permissionStatus.DENIED_ONCE;
+        }else if(anyStatusIs(statuses, Diagnostic.permissionStatus.GRANTED)){
+            status = Diagnostic.permissionStatus.GRANTED;
+        }
+        return status;
+    };
 
     /********************
      *
      * Internal functions
      *
      ********************/
+
+    function anyStatusIs(statuses, status){
+        var anyStatus = false;
+        for(var permission in statuses){
+            if(statuses[permission] === status){
+                anyStatus = true;
+                break;
+            }
+        }
+        return anyStatus;
+    }
 
     function checkForInvalidPermissions(permissions, errorCallback){
         if(typeof(permissions) !== "object") permissions = [permissions];
@@ -242,22 +288,19 @@ var Diagnostic = (function(){
     Diagnostic.requestRuntimePermission = function(successCallback, errorCallback, permission) {
         if(!checkForInvalidPermissions(permission, errorCallback)) return;
 
-        if(requestInProgress){
-            return onError("A runtime permissions request is already in progress");
-        }
+        if(!Diagnostic._beginPermissionRequest(errorCallback)) return;
 
         function onSuccess(statuses){
-            requestInProgress = false;
+            Diagnostic._endPermissionRequest();
             successCallback(statuses[permission]);
             Diagnostic._onPermissionRequestComplete(statuses);
         }
 
         function onError(error){
-            requestInProgress = false;
+            Diagnostic._endPermissionRequest();
             errorCallback(error);
         }
 
-        requestInProgress = true;
         return cordova.exec(
             onSuccess,
             onError,
@@ -279,22 +322,19 @@ var Diagnostic = (function(){
     Diagnostic.requestRuntimePermissions = function(successCallback, errorCallback, permissions){
         if(!checkForInvalidPermissions(permissions, errorCallback)) return;
 
-        if(requestInProgress){
-            return onError("A runtime permissions request is already in progress");
-        }
+        if(!Diagnostic._beginPermissionRequest(errorCallback)) return;
 
         function onSuccess(statuses){
-            requestInProgress = false;
+            Diagnostic._endPermissionRequest();
             successCallback(statuses);
             Diagnostic._onPermissionRequestComplete(statuses);
         }
 
         function onError(error){
-            requestInProgress = false;
+            Diagnostic._endPermissionRequest();
             errorCallback(error);
         }
 
-        requestInProgress = true;
         return cordova.exec(
             onSuccess,
             onError,
@@ -458,6 +498,63 @@ var Diagnostic = (function(){
     };
 
     /**
+     * Checks if low power mode is currently enabled on device.
+     *
+     * @param {Function} successCallback -  The callback which will be called when the operation is successful.
+     * This callback function is passed a single boolean parameter which is TRUE if low power mode is enabled.
+     * @param {Function} errorCallback -  The callback which will be called when the operation encounters an error.
+     *  This callback function is passed a single string parameter containing the error message.
+     */
+    Diagnostic.isLowPowerModeEnabled = function(successCallback, errorCallback){
+        return cordova.exec(Diagnostic._ensureBoolean(successCallback),
+            errorCallback,
+            'Diagnostic',
+            'isLowPowerModeEnabled',
+            []);
+    };
+
+    /**
+     * Checks if the app is currently ignoring battery optimizations.
+     *
+     * @param {Function} successCallback -  The callback which will be called when the operation is successful.
+     * This callback function is passed a single boolean parameter which is TRUE if the app is ignoring battery optimizations.
+     * @param {Function} errorCallback -  The callback which will be called when the operation encounters an error.
+     *  This callback function is passed a single string parameter containing the error message.
+     */
+    Diagnostic.isIgnoringBatteryOptimizations = function(successCallback, errorCallback){
+        return cordova.exec(Diagnostic._ensureBoolean(successCallback),
+            errorCallback,
+            'Diagnostic',
+            'isIgnoringBatteryOptimizations',
+            []);
+    };
+
+    /**
+     * Prompts the user to allow the app to ignore battery optimizations.
+     *
+     * @param {Function} successCallback - The callback which will be called when the request intent is opened.
+     * @param {Function} errorCallback - The callback which will be called when the operation encounters an error.
+     * This callback function is passed a single string parameter containing the error message.
+     */
+    Diagnostic.requestIgnoreBatteryOptimizations = function(successCallback, errorCallback){
+        return cordova.exec(successCallback,
+            errorCallback,
+            'Diagnostic',
+            'requestIgnoreBatteryOptimizations',
+            []);
+    };
+
+    /**
+     * Registers a function to be called when the device low power mode changes.
+     *
+     * @param {Function} successCallback - The callback which will be called when low power mode changes.
+     * This callback function is passed a single boolean parameter which is TRUE if low power mode is enabled.
+     */
+    Diagnostic.onLowPowerModeChange = function(successCallback) {
+        Diagnostic._onLowPowerModeChange = successCallback || function(){};
+    };
+
+    /**
      * Checks if airplane mode is enabled on device.
      *
      * @param {Function} successCallback -  The callback which will be called when the operation is successful.
@@ -474,7 +571,7 @@ var Diagnostic = (function(){
     };
 
     /**
-     * Checks if mobile data is enabled on device.
+     * Checks if mobile data is enabled in device settings.
      *
      * @param {Function} successCallback -  The callback which will be called when the operation is successful.
      * This callback function is passed a single boolean parameter which is TRUE if mobile data is enabled.
@@ -486,6 +583,38 @@ var Diagnostic = (function(){
             errorCallback,
             'Diagnostic',
             'isMobileDataEnabled',
+            []);
+    };
+
+    /**
+     * Checks if accessibility mode (talkback) is enabled on device.
+     *
+     * @param {Function} successCallback -  The callback which will be called when the operation is successful.
+     * This callback function is passed a single boolean parameter which is TRUE if accessibility mode is enabled.
+     * @param {Function} errorCallback -  The callback which will be called when the operation encounters an error.
+     *  This callback function is passed a single string parameter containing the error message.
+     */
+    Diagnostic.isAccessibilityModeEnabled = function(successCallback, errorCallback) {
+        return cordova.exec(Diagnostic._ensureBoolean(successCallback),
+            errorCallback,
+            'Diagnostic',
+            'isAccessibilityModeEnabled',
+            []);
+    };
+
+    /**
+     * Checks if touch exploration (in accessibility mode) is enabled on device.
+     *
+     * @param {Function} successCallback -  The callback which will be called when the operation is successful.
+     * This callback function is passed a single boolean parameter which is TRUE if touch exploration (in accessibility mode) is enabled.
+     * @param {Function} errorCallback -  The callback which will be called when the operation encounters an error.
+     *  This callback function is passed a single string parameter containing the error message.
+     */
+    Diagnostic.isTouchExplorationEnabled = function(successCallback, errorCallback) {
+        return cordova.exec(Diagnostic._ensureBoolean(successCallback),
+            errorCallback,
+            'Diagnostic',
+            'isTouchExplorationEnabled',
             []);
     };
 
@@ -768,6 +897,22 @@ var Diagnostic = (function(){
         }
     };
 
+    /**
+     * Checks if compass is available on the device for use by the app.
+     *
+     * @param {Function} successCallback - The callback which will be called when operation is successful.
+     * This callback function is passed a single boolean parameter which is TRUE if compass is available for use.
+     * @param {Function} errorCallback -  The callback which will be called when operation encounters an error.
+     * This callback function is passed a single string parameter containing the error message.
+     */
+    Diagnostic.isCompassAvailable = function(successCallback, errorCallback) {
+        if(cordova.plugins.diagnostic.location){
+            cordova.plugins.diagnostic.location.isCompassAvailable.apply(this, arguments);
+        }else{
+            throw "Diagnostic Location module is not installed";
+        }
+    };
+
     /************
      * WiFi     *
      ************/
@@ -886,6 +1031,26 @@ var Diagnostic = (function(){
     Diagnostic.getCameraAuthorizationStatus = function(params){
         if(cordova.plugins.diagnostic.camera){
             cordova.plugins.diagnostic.camera.getCameraAuthorizationStatus.apply(this, arguments);
+        }else{
+            throw "Diagnostic Camera module is not installed";
+        }
+    };
+
+    /**
+     * Returns the individual authorisation statuses for runtime permissions to use the camera.
+     * Note: this is intended for Android 6 / API 23 and above. Calling on Android 5 / API 22 and below will always return GRANTED status as permissions are already granted at installation time.
+     * @param {Object} params - (optional) parameters:
+     *  - {Function} successCallback - function to call on successful request for runtime permission status.
+     * This callback function is passed a single object parameter where each key indicates the permission name and the value defines the current authorisation status as a value in cordova.plugins.diagnostic.permissionStatus.
+     *  - {Function} errorCallback - function to call on failure to request authorisation status.
+     * - {Boolean} storage - (Android only) If true, queries storage permissions in addition to CAMERA run-time permission.
+     *  On Android 13+, storage permissions are READ_MEDIA_IMAGES and READ_MEDIA_VIDEO. On Android 9-12, storage permission is READ_EXTERNAL_STORAGE.
+     *  cordova-plugin-camera requires both storage and camera permissions.
+     *  Defaults to true.
+     */
+    Diagnostic.getCameraAuthorizationStatuses = function(params){
+        if(cordova.plugins.diagnostic.camera){
+            cordova.plugins.diagnostic.camera.getCameraAuthorizationStatuses.apply(this, arguments);
         }else{
             throw "Diagnostic Camera module is not installed";
         }
@@ -1481,6 +1646,22 @@ var Diagnostic = (function(){
         }else{
             throw "Diagnostic NFC module is not installed";
         }
+    };
+
+    /**
+     * Checks if the current app build is a debug build.
+     *
+     * @param {Function} successCallback -  The callback which will be called when the operation is successful.
+     * This callback function is passed a single boolean parameter which is TRUE if the app is a debug build.
+     * @param {Function} errorCallback -  The callback which will be called when the operation encounters an error.
+     *  This callback function is passed a single string parameter containing the error message.
+     */
+    Diagnostic.isDebugBuild = function(successCallback, errorCallback) {
+        return cordova.exec(Diagnostic._ensureBoolean(successCallback),
+            errorCallback,
+            'Diagnostic',
+            'isDebugBuild',
+            []);
     };
 
 

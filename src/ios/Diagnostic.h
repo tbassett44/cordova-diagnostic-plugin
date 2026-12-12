@@ -28,6 +28,7 @@ extern NSString*const AUTHORIZATION_LIMITED;
 
 @property (nonatomic) float osVersion;
 @property (nonatomic) BOOL debugEnabled;
+@property (nonatomic, strong) id lowPowerModeChangeObserver;
 
 // Plugin API
 - (void) enableDebug: (CDVInvokedUrlCommand*)command;
@@ -35,9 +36,13 @@ extern NSString*const AUTHORIZATION_LIMITED;
 - (void) getBackgroundRefreshStatus: (CDVInvokedUrlCommand*)command;
 - (void) getArchitecture: (CDVInvokedUrlCommand*)command;
 - (void) getCurrentBatteryLevel: (CDVInvokedUrlCommand*)command;
+- (void) isLowPowerModeEnabled: (CDVInvokedUrlCommand*)command;
 - (void) getDeviceOSVersion: (CDVInvokedUrlCommand*)command;
 - (void) getBuildOSVersion: (CDVInvokedUrlCommand*)command;
-- (void) isMobileDataEnabled: (CDVInvokedUrlCommand*)command;
+- (void) isMobileDataAuthorized: (CDVInvokedUrlCommand*)command;
+- (void) deviceSupportsMobileData: (CDVInvokedUrlCommand*)command;
+- (void) isAccessibilityModeEnabled: (CDVInvokedUrlCommand*)command;
+- (void) isDebugBuild: (CDVInvokedUrlCommand*)command;
 
 // Utilities
 + (id) getInstance;
@@ -45,6 +50,8 @@ extern NSString*const AUTHORIZATION_LIMITED;
 - (void) sendPluginResultSuccess:(CDVInvokedUrlCommand*)command;
 - (void) sendPluginNoResultAndKeepCallback:(CDVInvokedUrlCommand*)command;
 - (void) sendPluginResultBool: (BOOL)result :(CDVInvokedUrlCommand*)command;
+- (void) sendPluginResultInt: (int)result :(CDVInvokedUrlCommand*)command;
+- (void) sendPluginResultObject: (NSDictionary*)result :(CDVInvokedUrlCommand*)command;
 - (void) sendPluginResultString: (NSString*)result :(CDVInvokedUrlCommand*)command;
 - (void) sendPluginError: (NSString*) errorMessage :(CDVInvokedUrlCommand*)command;
 - (void) handlePluginException: (NSException*) exception :(CDVInvokedUrlCommand*)command;
